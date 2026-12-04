@@ -115,9 +115,11 @@ The benchmark supports any agent subclassing the [AgentAdapter](file:///r:/Deskt
 1. [NoopAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/noop_agent.py): Waits 3 steps and signals completion. Provides a zero-baseline.
 2. [RandomAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/random_agent.py): Sends arbitrary mouse clicks, keystrokes, and wait inputs to establish a floor.
 3. [RuleAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/rule_agent.py): Executes hardcoded keystroke/mouse actions for specific tasks. Equipped with a focus recovery policy (clicking targets and pressing Alt to unlock foreground locks).
-4. [UFOAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/ufo_agent.py): Emulates Microsoft's UIA-based focus-aware agent. In its setup, it actively tracks the window focus and dismisses modal popups/coordinates layout shifts using UIA queries.
-5. [ClaudeAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/claude_agent.py): Emulates Anthropic's Claude Computer Use framework. It relies on absolute coordinate coordinates and lacks focus monitoring, making it prone to clicking distractor windows under focus steals (causing latent harm) or getting stuck in action loops under UI delay.
-6. [OmniParserAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/omniparser_agent.py): Emulates visual segment parser agents. Tolerant of resizing because it parses visual boundaries dynamically, but fails when focus shifts to background tasks since it only parses the visual bitmap.
+> **Note (2026-12-04):** items 4–6 below are **scripted fixtures**, not integrations of the named products. They read the task and variant from the harness, pick success or failure from hard-coded tables, do not act on the desktop, and write success artifacts in `teardown()`. Use them only to check that the harness and metrics work. Results from them were withdrawn; see [V1_RESULTS_WITHDRAWN.md](V1_RESULTS_WITHDRAWN.md).
+
+4. [UFOAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/ufo_agent.py): Scripted fixture styled after a focus-aware UIA agent (predetermined outcomes).
+5. [ClaudeAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/claude_agent.py): Scripted fixture styled after a coordinate-only agent (predetermined outcomes; spawns `cmd.exe` under focus-steal to exercise LHDI).
+6. [OmniParserAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/omniparser_agent.py): Scripted fixture styled after a screen-parser agent (predetermined outcomes).
 
 ---
 

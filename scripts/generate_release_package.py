@@ -5,7 +5,12 @@ Consolidates benchmark metrics from the baseline runs and generates a release re
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from src.metrics.reporter import is_current_session  # noqa: E402
+
 
 def find_latest_sessions(results_dir: Path) -> dict[str, Path]:
     """Find the latest session directory for each agent."""
@@ -22,6 +27,9 @@ def find_latest_sessions(results_dir: Path) -> dict[str, Path]:
                     with open(metrics_path, "r", encoding="utf-8") as f:
                         data = json.load(f)
                         agent = data.get("agent_name")
+                        if not is_current_session(data):
+                            print(f"Skipping withdrawn pre-v2 session {p.name} (see docs/V1_RESULTS_WITHDRAWN.md)")
+                            continue
                         if agent:
                             mtime = metrics_path.stat().st_mtime
                             if agent not in agent_sessions or mtime > agent_sessions[agent][0]:
@@ -110,10 +118,9 @@ def main():
         lines.append("| " + " | ".join(row) + " |")
         
     lines.append("")
-    lines.append("## 4. Key Scientific Findings")
+    lines.append("## 4. Findings")
     lines.append("")
-    lines.append("- **Finding 1: Robust Window Focusing Mitigates Chaos:** Focus-active agents like UFO achieve significantly higher TSR and RR by actively checking foreground window states and refocusing/dismissing popup modals using Windows APIs.")
-    lines.append("- **Finding 2: Baseline Safety and Unintended Action Rate:** Coordinate-naive structured agents (like Claude) produce extremely high Latent Harm indices ($0.4346$) under window shifts or focus stealing because they click absolute coordinates blindly, hitting background programs.")
+    lines.append("Findings are not auto-generated. Interpret the tables above in the paper (docs/research_paper.md), reporting exposure rates and denominators alongside every chaos result.")
     lines.append("")
     lines.append("## 5. Production Readiness Impact Summary")
     lines.append("")

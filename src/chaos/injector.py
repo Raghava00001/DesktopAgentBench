@@ -143,6 +143,7 @@ class ChaosInjector:
                 module_name=module_name,
                 frequency_range=config.frequency_range,
                 callback=make_callback(module),
+                first_delay_range=self._profile.randomization.first_injection_delay_range,
             )
 
         enabled_names = list(self._active_modules.keys())

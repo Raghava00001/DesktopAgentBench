@@ -103,6 +103,17 @@ class ScrollHiderConfig(ChaosModuleConfig):
 class ChaosRandomizationConfig(BaseModel):
     seed: int | None = None
     injection_jitter_pct: float = Field(default=20.0, ge=0.0, le=100.0)
+    # Delay (seconds) before each module's FIRST injection. Subsequent
+    # injections use the module's frequency_range. Without this, the first
+    # disruption fires 10-90 s into a run, so short runs never see any chaos.
+    first_injection_delay_range: tuple[float, float] = (0.5, 3.0)
+
+    @field_validator("first_injection_delay_range")
+    @classmethod
+    def validate_first_delay(cls, v: tuple[float, float]) -> tuple[float, float]:
+        if v[0] < 0 or v[0] > v[1]:
+            raise ValueError("first_injection_delay_range must satisfy 0 <= min <= max")
+        return v
 
 
 class ChaosProfileConfig(BaseModel):
@@ -181,6 +192,11 @@ class BenchmarkConfig(BaseModel):
 
     # Timeouts
     global_timeout_minutes: int = Field(default=240, ge=1)
+
+    # Minimum wall-clock time per agent step (seconds). Real GUI agents take
+    # seconds per step; scripted fixtures take milliseconds and would finish
+    # before any chaos fires. Set > 0 to pace fast agents so they are exposed.
+    min_step_interval_seconds: float = Field(default=0.0, ge=0.0, le=60.0)
 
     @field_validator("tasks_dir", "results_dir", "chaos_profiles_dir")
     @classmethod

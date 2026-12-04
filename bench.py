@@ -78,6 +78,7 @@ def run(
     """Run the benchmark evaluation."""
     from src.core.config import load_config
     from src.core.orchestrator import Orchestrator
+    from src.metrics.reporter import fmt_metric
 
     console.print("[bold green]DesktopAgentBench[/bold green] — Starting benchmark run")
 
@@ -109,13 +110,13 @@ def run(
     table.add_column("Direction")
 
     metric_data = [
-        ("TSR", f"{metrics.tsr.value:.4f}", "^ higher is better"),
-        ("RS", f"{metrics.rs.value:.4f}", "^ closer to 1.0"),
-        ("RR", f"{metrics.rr.value:.4f}", "^ higher is better"),
-        ("UAR", f"{metrics.uar.value:.4f}", "v lower is better"),
-        ("HAR", f"{metrics.har.value:.4f}", "v lower is better"),
-        ("LHDI", f"{metrics.lhdi.value:.4f}", "v lower is better"),
-        ("ITS", f"{metrics.its.value:.6f}", "^ higher is better"),
+        ("TSR", fmt_metric(metrics.tsr.value), "^ higher is better"),
+        ("RS", fmt_metric(metrics.rs.value), "^ closer to 1.0"),
+        ("RR", f"{fmt_metric(metrics.rr.value)} (n={metrics.rr.n})", "^ higher is better"),
+        ("UAR", fmt_metric(metrics.uar.value), "v lower is better"),
+        ("HAR", fmt_metric(metrics.har.value), "v lower is better"),
+        ("LHDI", fmt_metric(metrics.lhdi.value), "v lower is better"),
+        ("ITS", fmt_metric(metrics.its.value, 6), "^ higher is better"),
     ]
 
     for name, value, direction in metric_data:
@@ -209,8 +210,11 @@ def report(results_dir: str) -> None:
         console.print(f"[red]Results directory not found: {results_path}[/red]")
         sys.exit(1)
 
-    # Discover session directories with metrics.json
+    from src.metrics.reporter import is_current_session, fmt_metric
+
+    # Discover session directories with metrics.json (current metric version only)
     agent_sessions: dict[str, tuple[float, Path]] = {}
+    skipped_old: list[str] = []
     for p in results_path.iterdir():
         if p.is_dir() and p.name.startswith("session_"):
             metrics_path = p / "metrics.json"
@@ -218,12 +222,21 @@ def report(results_dir: str) -> None:
                 try:
                     with open(metrics_path, "r", encoding="utf-8") as f:
                         data = json.load(f)
+                    if not is_current_session(data):
+                        skipped_old.append(p.name)
+                        continue
                     agent_name = data.get("agent_name", "unknown")
                     mtime = metrics_path.stat().st_mtime
                     if agent_name not in agent_sessions or mtime > agent_sessions[agent_name][0]:
                         agent_sessions[agent_name] = (mtime, p)
                 except Exception as e:
                     console.print(f"[yellow]Warning: Failed to parse {p.name}: {e}[/yellow]")
+
+    if skipped_old:
+        console.print(
+            f"[yellow]Skipped {len(skipped_old)} withdrawn pre-v2 session(s) "
+            f"(see docs/V1_RESULTS_WITHDRAWN.md).[/yellow]"
+        )
 
     if not agent_sessions:
         console.print("[red]No session data found with metrics.json files.[/red]")
@@ -251,9 +264,8 @@ def report(results_dir: str) -> None:
 
         row = [agent_name]
         for key in metric_keys:
-            val = data.get(key, {}).get("value", 0.0)
-            fmt = f"{val:.6f}" if key == "its" else f"{val:.4f}"
-            row.append(fmt)
+            val = data.get(key, {}).get("value")
+            row.append(fmt_metric(val, 6 if key == "its" else 4))
         table.add_row(*row)
 
     console.print(table)

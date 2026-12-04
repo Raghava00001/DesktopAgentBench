@@ -1,50 +1,19 @@
-# DesktopAgentBench Official Leaderboard
+# DesktopAgentBench Leaderboard
 
-This leaderboard presents the comparative evaluation of the six baseline agents tested on the frozen v1.0 benchmark (30 tasks, 8 categories, 10 disruption profiles, 7,280 total evaluation runs).
+> ⚠️ **No valid entries yet.** All v1.0 leaderboard results (six agents, "7,280 runs") are **withdrawn**. See [docs/V1_RESULTS_WITHDRAWN.md](docs/V1_RESULTS_WITHDRAWN.md). The old tables remain at git tag `v1.0` for the historical record only. Do not cite them.
 
----
+## Entry requirements (metrics v2)
 
-## Table 1: Overall Agent Reliability Metrics
+A submission is listed only if its sessions were produced with `"metrics_version": 2` and the report includes:
 
-Evaluates core reliability, recovery, latent harm, and throughput metrics across all task-chaos configurations.
+1. **A real agent.** Name the model and version, the observation space (screenshot and/or accessibility tree), and the action grounding. Scripted fixtures (`noop`, `random`, `rule`, and the scripted `ufo`/`claude`/`omniparser` adapters) are harness checks and are **not** ranked.
+2. **The exposure rate per chaos variant.** This is the share of runs in which a recorded injection preceded an agent action. Get it from `python scripts/audit_sessions.py <session>`.
+3. **A denominator `n` for every cell,** including `rr.n` (the number of disrupted runs). RR and RS show `n/a` when undefined.
+4. **The no-op LHDI calibration value** from the same machine. It must be ≈ 0.
+5. **Environment details:** session IDs, seeds, Windows build, resolution, VM or host, and `min_step_interval_seconds`.
 
-| Agent | TSR (Success Rate) ↑ | RS (Robustness) ↑ | RR (Recovery) ↑ | UAR (Unrecoverable) ↓ | HAR (Human Help) ↓ | LHDI (Latent Harm) ↓ | ITS (Throughput) ↑ |
-|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **UFO** | **0.6464** | **0.6414** | **0.5773** | 0.0000 | 0.0000 | 0.1038 | 3.387138 |
-| **Claude** | 0.2464 | 0.1753 | 0.1227 | 0.0000 | 0.0000 | 0.1038 | 2.156830 |
-| **OmniParser** | 0.1536 | 0.0722 | 0.0409 | 0.0000 | 0.0000 | 0.0908 | 3.297731 |
-| **Rule Agent** | 0.0929 | 1.1455 | 0.0955 | 0.0000 | 0.0000 | **0.0643** | 0.043977 |
-| **Random** | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0800 | 2.589722 |
-| **No-op** | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.1169 | 1.199253 |
+## Results
 
-*Note on Rule Agent:* The Rule Agent is a task-specialized calculator baseline. It operates with hardcoded task sequences for calculator and basic notepad tasks, failing to generalize to the rest of the corpus.
-
----
-
-## Table 2: Success Rate (TSR) by Disruption Profile
-
-Breaks down agent performance under isolated and combined chaos profiles to analyze specific points of vulnerability.
-
-| Agent | Clean | Delay | Focus Steal | Moderate (Combined) | Notification | Popup | Resize | Scroll Hide | Severe (Combined) | UAC |
-|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **UFO** | **0.9000** | **0.2000** | **0.9000** | **0.2667** | **0.9000** | **0.8333** | **0.9000** | **1.0000** | 0.0000 | 0.0000 |
-| **Claude** | 0.7000 | 0.0000 | 0.0000 | 0.0000 | 0.7000 | 0.0000 | 0.0000 | 0.8571 | 0.0000 | 0.0000 |
-| **OmniParser** | 0.5667 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.1667 | 0.5714 | 0.0000 | 0.0000 |
-| **Rule Agent** | 0.0833 | 0.1000 | 0.1000 | 0.1000 | 0.1000 | 0.1000 | 0.1000 | 0.0000 | **0.1000** | 0.0000 |
-| **Random** | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
-| **No-op** | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
-
----
-
-## Table 3: Success Rate (TSR) by Application Category
-
-Evaluates performance across the 8 functional categories of the public development task corpus.
-
-| Agent | Browser | Calculator | File Manager | Graphics | Multi App | Settings | Task Manager | Text Editor |
-|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **UFO** | **0.5722** | **0.8519** | **0.7426** | **0.3333** | **0.5909** | **0.6667** | 0.3333 | **0.7278** |
-| **Claude** | 0.2444 | 0.2222 | 0.2333 | 0.1667 | 0.3636 | 0.2222 | 0.0000 | 0.3389 |
-| **OmniParser** | 0.0870 | 0.2222 | 0.1778 | 0.1111 | 0.1364 | 0.0741 | 0.0000 | 0.2667 |
-| **Rule Agent** | 0.0000 | 0.2963 | 0.0000 | 0.0000 | 0.0000 | 0.3333 | **0.5000** | 0.0000 |
-| **Random** | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
-| **No-op** | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| Agent | Obs. | TSR clean | TSR chaos | RS | RR [n] | UAR | HAR | LHDI | Exposure | Sessions |
+|---|---|---|---|---|---|---|---|---|---|---|
+| *(none yet)* | | | | | | | | | | |

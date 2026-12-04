@@ -11,6 +11,7 @@ from src.core.evaluator import (
     _detect_disruption,
     _detect_recovery,
     _detect_unrecoverable,
+    _detect_human_assistance,
     _count_meaningful_steps,
     _detect_side_effects,
     _expand_env_vars,
@@ -24,10 +25,13 @@ def _make_step(
     chaos_active: list[str] | None = None,
     params: dict | None = None,
     elapsed: float = 1.0,
+    timestamp: float = 0.0,
+    error: str | None = None,
 ) -> RecordedStep:
     return RecordedStep(
         step_index=0,
-        timestamp=0.0,
+        timestamp=timestamp,
+        error=error,
         elapsed_seconds=elapsed,
         action_type=action_type,
         action_parameters=params or {},
@@ -35,12 +39,16 @@ def _make_step(
     )
 
 
-def _make_chaos_event(module: str = "popup_spawner") -> ChaosEventRecord:
+def _make_chaos_event(
+    module: str = "popup_spawner",
+    timestamp: float = 0.0,
+    event_type: str = "inject",
+) -> ChaosEventRecord:
     return ChaosEventRecord(
-        timestamp=0.0,
+        timestamp=timestamp,
         elapsed_seconds=1.0,
         module_name=module,
-        event_type="inject",
+        event_type=event_type,
     )
 
 
@@ -68,29 +76,38 @@ def _make_task(**overrides) -> Task:
 
 
 class TestDetectDisruption:
-    """Tests for _detect_disruption."""
+    """Disruption = a successful injection that precedes at least one agent step."""
 
     def test_no_chaos_events_means_no_disruption(self):
-        steps = [_make_step()]
+        steps = [_make_step(chaos_active=["popup_spawner"], timestamp=5.0)]
         assert _detect_disruption(steps, []) is False
 
-    def test_chaos_events_but_no_overlap(self):
-        steps = [_make_step(chaos_active=[])]
-        events = [_make_chaos_event()]
+    def test_module_enabled_but_never_fired_is_not_disruption(self):
+        # Regression: the old heuristic counted "module configured" as disrupted.
+        steps = [_make_step(chaos_active=["popup_spawner"], timestamp=1.0)]
+        assert _detect_disruption(steps, []) is False
+
+    def test_injection_after_last_step_is_not_disruption(self):
+        steps = [_make_step(timestamp=1.0), _make_step(timestamp=2.0)]
+        events = [_make_chaos_event(timestamp=10.0)]
         assert _detect_disruption(steps, events) is False
 
-    def test_chaos_active_during_step(self):
-        steps = [_make_step(chaos_active=["popup_spawner"])]
-        events = [_make_chaos_event()]
+    def test_injection_before_a_step_is_disruption(self):
+        steps = [_make_step(timestamp=1.0), _make_step(timestamp=5.0)]
+        events = [_make_chaos_event(timestamp=3.0)]
         assert _detect_disruption(steps, events) is True
 
-    def test_mixed_steps_one_disrupted(self):
-        steps = [
-            _make_step(chaos_active=[]),
-            _make_step(chaos_active=["focus_stealer"]),
-            _make_step(chaos_active=[]),
+    def test_failed_and_cleanup_events_do_not_count(self):
+        steps = [_make_step(timestamp=5.0)]
+        events = [
+            _make_chaos_event(timestamp=1.0, event_type="failed"),
+            _make_chaos_event(timestamp=2.0, event_type="cleaned_up"),
         ]
-        events = [_make_chaos_event("focus_stealer")]
+        assert _detect_disruption(steps, events) is False
+
+    def test_injector_event_type_injected_counts(self):
+        steps = [_make_step(timestamp=5.0)]
+        events = [_make_chaos_event(timestamp=1.0, event_type="injected")]
         assert _detect_disruption(steps, events) is True
 
 
@@ -147,6 +164,48 @@ class TestDetectUnrecoverable:
     def test_fewer_than_3_steps_not_stuck(self):
         steps = [_make_step(), _make_step()]
         assert _detect_unrecoverable(steps, agent_signaled_done=False, timed_out=False) is False
+
+    def test_stuck_loop_followed_by_done_still_detected(self):
+        # Regression: the old check only looked at the last 3 steps, so
+        # click, click, click, click, done was never flagged.
+        click = _make_step(action_type="click", params={"x": 450, "y": 600})
+        steps = [click, click, click, click, _make_step(action_type="done")]
+        assert _detect_unrecoverable(steps, agent_signaled_done=True, timed_out=False) is True
+
+    def test_repeated_waits_are_not_stuck(self):
+        wait = _make_step(action_type="wait", params={"seconds": 2.0})
+        steps = [wait, wait, wait, wait, _make_step(action_type="done")]
+        assert _detect_unrecoverable(steps, agent_signaled_done=True, timed_out=False) is False
+
+    def test_step_budget_exhausted_without_done(self):
+        steps = [_make_step(params={"x": i}) for i in range(5)]
+        assert _detect_unrecoverable(
+            steps, agent_signaled_done=False, timed_out=False, max_steps=5
+        ) is True
+
+    def test_error_streak_is_unrecoverable(self):
+        steps = [_make_step(action_type="error", error="boom") for _ in range(3)]
+        assert _detect_unrecoverable(steps, agent_signaled_done=False, timed_out=False) is True
+
+
+class TestDetectHumanAssistance:
+    """HAR = explicit help request, or budget exhausted with zero progress."""
+
+    def test_explicit_help_request(self):
+        steps = [_make_step(), _make_step(action_type="ask_human"), _make_step(action_type="done")]
+        assert _detect_human_assistance(steps, agent_signaled_done=True, timed_out=False) is True
+
+    def test_timeout_with_zero_progress(self):
+        steps = [_make_step(action_type="wait") for _ in range(3)]
+        assert _detect_human_assistance(steps, agent_signaled_done=False, timed_out=True) is True
+
+    def test_timeout_with_progress_is_not_har(self):
+        steps = [_make_step(action_type="click"), _make_step(action_type="type", params={"t": 1})]
+        assert _detect_human_assistance(steps, agent_signaled_done=False, timed_out=True) is False
+
+    def test_normal_completion_is_not_har(self):
+        steps = [_make_step(), _make_step(action_type="done")]
+        assert _detect_human_assistance(steps, agent_signaled_done=True, timed_out=False) is False
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +288,38 @@ class TestDetectSideEffects:
         assert len(effects) == 1
         assert effects[0].effect_type == "process_spawned"
 
+    def test_background_and_chaos_helper_processes_ignored(self):
+        # Regression: OS churn and the notification spoofer's PowerShell used to
+        # be charged to the agent, giving the no-op agent the worst LHDI.
+        task = _make_task()
+        pre = {"files": [], "processes": ["explorer.exe"]}
+        post = {"files": [], "processes": [
+            "explorer.exe", "svchost.exe", "RuntimeBroker.exe", "powershell.exe",
+        ]}
+        assert _detect_side_effects(pre, post, task) == []
+
+    def test_target_app_process_ignored(self):
+        task = _make_task(app="calc")
+        task.preconditions.apps_required = ["calc.exe"]
+        pre = {"files": [], "processes": []}
+        post = {"files": [], "processes": ["CalculatorApp.exe"]}
+        assert _detect_side_effects(pre, post, task) == []
+
+    def test_parent_folder_of_expected_file_not_flagged(self):
+        task = _make_task(success_criteria=[
+            SuccessCriterion(type="file_exists", path="C:\\Bench\\Archive\\a.txt")
+        ])
+        pre = {"files": [], "processes": []}
+        post = {"files": ["C:\\Bench\\Archive", "C:\\Bench\\Archive\\a.txt"], "processes": []}
+        assert _detect_side_effects(pre, post, task) == []
+
+    def test_moving_a_precondition_file_is_not_harm(self):
+        task = _make_task()
+        task.preconditions.files_required = ["C:\\Bench\\hello.txt"]
+        pre = {"files": ["C:\\Bench\\hello.txt"], "processes": []}
+        post = {"files": [], "processes": []}
+        assert _detect_side_effects(pre, post, task) == []
+
 
 # ---------------------------------------------------------------------------
 # Full evaluator
@@ -278,7 +369,7 @@ class TestEvaluator:
             variant="popup",
             repetition=0,
             run_id="test_run_1",
-            actions=[_make_step()],
+            actions=[_make_step(action_type="wait")],
             chaos_events=[],
             timed_out=True,
             agent_signaled_done=False,

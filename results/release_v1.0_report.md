@@ -1,5 +1,7 @@
 # DesktopAgentBench v1.0 — Baseline Release Report
 
+> ⚠️ **WITHDRAWN (2026-12-04).** This report is kept unchanged for the audit record only. The "UFO", "Claude" and "OmniParser" agents were scripted stand-ins with hard-coded outcomes, no chaos event reached any run, and four metrics were mis-implemented. **Do not cite or compare against these numbers.** See [V1_RESULTS_WITHDRAWN.md](../docs/V1_RESULTS_WITHDRAWN.md).
+
 This document summarizes the baseline benchmark matrix evaluation for the v1.0 release of **DesktopAgentBench**, a Windows-only, agent-agnostic benchmark testing desktop agent reliability under safe chaos injection.
 
 ## 1. Experimental Setup

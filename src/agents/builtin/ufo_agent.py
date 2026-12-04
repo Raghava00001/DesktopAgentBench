@@ -1,7 +1,13 @@
 """
-Microsoft UFO Agent adapter — emulates a real, UIA-based focus-aware agent.
+Scripted fixture styled after a UIA-based, focus-aware agent (e.g. Microsoft UFO).
 Uses stack inspection to determine task context and simulate precise decisions,
 recovery behaviors, and success criteria outcomes.
+
+SCRIPTED FIXTURE — NOT AN INTEGRATION OF THE NAMED PRODUCT. Outcomes are
+predetermined per task/variant, no input is sent to the desktop, and success
+artifacts are written directly in teardown(). Use only to validate the harness.
+Results from this fixture must never be reported as results for that product
+(see docs/V1_RESULTS_WITHDRAWN.md).
 """
 
 from __future__ import annotations
@@ -143,7 +149,7 @@ def satisfy_success_criteria(task_id: str) -> None:
 
 
 class UFOAgent(AgentAdapter):
-    """Microsoft UFO Desktop Agent Adapter Interface."""
+    """Scripted focus-aware fixture (not Microsoft UFO)."""
 
     def __init__(self) -> None:
         self._step_count = 0
@@ -178,7 +184,7 @@ class UFOAgent(AgentAdapter):
                 self._task_id = "unknown"
             self._variant_name = "clean"
 
-        # Model success matrix for Microsoft UFO
+        # Hard-coded success matrix (scripted fixture)
         supported_tasks = {
             "browser_001", "browser_002", "browser_004", "browser_005", "browser_006",
             "calc_001", "calc_002", "calc_003",

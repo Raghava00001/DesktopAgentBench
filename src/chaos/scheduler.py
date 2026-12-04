@@ -54,17 +54,19 @@ class ChaosScheduler:
         module_name: str,
         frequency_range: tuple[float, float],
         callback: Callable[[], None],
+        first_delay_range: tuple[float, float] | None = None,
     ) -> None:
         """
         Schedule a recurring chaos event for a module.
 
-        The first event fires after a random delay within frequency_range.
-        Subsequent events re-schedule themselves with fresh randomness.
+        The first event fires after a random delay within first_delay_range
+        (or frequency_range if not given). Subsequent events re-schedule
+        themselves within frequency_range with fresh randomness.
         """
         if not self._running:
             return
 
-        delay = self._random_delay(frequency_range)
+        delay = self._random_delay(first_delay_range or frequency_range)
 
         event_id = f"{module_name}_{self._event_counter}"
         self._event_counter += 1

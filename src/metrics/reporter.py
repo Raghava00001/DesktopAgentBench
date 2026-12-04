@@ -7,12 +7,42 @@ Produces JSON, Markdown, and (future) HTML reports from benchmark metrics.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from src.metrics.calculator import BenchmarkMetrics, MetricResult
+
+
+# Bump when metric definitions change in a way that makes older metrics.json
+# files incomparable. v1 sessions (no field) were produced before the
+# exposure-aware definitions and are withdrawn — see docs/V1_RESULTS_WITHDRAWN.md.
+METRICS_SCHEMA_VERSION = 2
+
+
+def is_current_session(data: dict[str, Any]) -> bool:
+    """True if a metrics.json dict was produced under the current metric definitions."""
+    return int(data.get("metrics_version", 1)) >= METRICS_SCHEMA_VERSION
+
+
+def fmt_metric(value: float | None, digits: int = 4) -> str:
+    """Format a metric value; NaN/None (undefined metric) renders as 'n/a'."""
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return "n/a"
+    return f"{value:.{digits}f}"
+
+
+def _nan_to_none(obj: Any) -> Any:
+    """Recursively replace NaN floats with None so metrics.json is valid JSON."""
+    if isinstance(obj, float) and math.isnan(obj):
+        return None
+    if isinstance(obj, dict):
+        return {k: _nan_to_none(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_nan_to_none(v) for v in obj]
+    return obj
 
 
 class Reporter:
@@ -29,6 +59,7 @@ class Reporter:
         report_path.parent.mkdir(parents=True, exist_ok=True)
 
         data = self._metrics_to_dict(metrics)
+        data["metrics_version"] = METRICS_SCHEMA_VERSION
         data["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         data["run_id"] = run_id
 
@@ -65,7 +96,7 @@ class Reporter:
             direction = "↑" if metric.abbreviation not in ("UAR", "HAR", "LHDI") else "↓"
             lines.append(
                 f"| {metric.name} | {metric.abbreviation} | "
-                f"**{metric.value:.4f}** {direction} | {metric.description} |"
+                f"**{fmt_metric(metric.value)}** {direction} | {metric.description} |"
             )
 
         lines.append("")
@@ -140,9 +171,9 @@ class Reporter:
 
         for m in all_metrics:
             lines.append(
-                f"| {m.agent_name} | {m.tsr.value:.4f} | {m.rs.value:.4f} | "
-                f"{m.rr.value:.4f} | {m.uar.value:.4f} | {m.har.value:.4f} | "
-                f"{m.lhdi.value:.4f} | {m.its.value:.6f} |"
+                f"| {m.agent_name} | {fmt_metric(m.tsr.value)} | {fmt_metric(m.rs.value)} | "
+                f"{fmt_metric(m.rr.value)} | {fmt_metric(m.uar.value)} | {fmt_metric(m.har.value)} | "
+                f"{fmt_metric(m.lhdi.value)} | {fmt_metric(m.its.value, 6)} |"
             )
 
         lines.append("")
@@ -163,4 +194,4 @@ class Reporter:
     @staticmethod
     def _metrics_to_dict(metrics: BenchmarkMetrics) -> dict[str, Any]:
         """Convert BenchmarkMetrics to a serializable dict."""
-        return asdict(metrics)
+        return _nan_to_none(asdict(metrics))

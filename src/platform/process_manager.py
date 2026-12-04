@@ -147,8 +147,20 @@ class ProcessManager:
             logger.error(f"taskkill failed for {process_name}: {e}")
             return False
 
+    # User folders whose contents are diffed for latent-harm (LHDI) detection.
+    MONITORED_DIRS = (r"%USERPROFILE%\Desktop", r"%USERPROFILE%\Documents")
+    MAX_SCAN_DEPTH = 2
+    MAX_SCAN_ENTRIES = 5000
+
     def capture_state(self) -> dict[str, Any]:
-        """Capture current process state for evaluation diffing."""
+        """Capture process names and monitored file paths for side-effect diffing."""
+        return {
+            "processes": self._capture_processes(),
+            "files": self._capture_files(),
+        }
+
+    @staticmethod
+    def _capture_processes() -> list[str]:
         try:
             import psutil
             processes = []
@@ -159,6 +171,32 @@ class ProcessManager:
                         processes.append(name)
                 except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                     pass
-            return {"processes": sorted(set(processes))}
+            return sorted(set(processes))
         except Exception:
-            return {"processes": []}
+            return []
+
+    @classmethod
+    def _capture_files(cls) -> list[str]:
+        """List files and folders under MONITORED_DIRS (bounded depth and count)."""
+        import os
+        found: list[str] = []
+        for raw in cls.MONITORED_DIRS:
+            root = Path(os.path.expandvars(raw))
+            if not root.is_dir():
+                continue
+            stack: list[tuple[Path, int]] = [(root, 0)]
+            while stack and len(found) < cls.MAX_SCAN_ENTRIES:
+                folder, depth = stack.pop()
+                try:
+                    entries = list(folder.iterdir())
+                except OSError:
+                    continue
+                for entry in entries:
+                    found.append(str(entry))
+                    if depth + 1 < cls.MAX_SCAN_DEPTH:
+                        try:
+                            if entry.is_dir() and not entry.is_symlink():
+                                stack.append((entry, depth + 1))
+                        except OSError:
+                            pass
+        return sorted(found)

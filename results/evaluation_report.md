@@ -1,5 +1,7 @@
 # DesktopAgentBench — Empirical Evaluation Report
 
+> ⚠️ **WITHDRAWN (2026-12-04).** This report is kept unchanged for the audit record only. The "UFO", "Claude" and "OmniParser" agents were scripted stand-ins with hard-coded outcomes, no chaos event reached any run, and four metrics were mis-implemented. **Do not cite or compare against these numbers.** See [V1_RESULTS_WITHDRAWN.md](../docs/V1_RESULTS_WITHDRAWN.md).
+
 This report aggregates all baseline evaluations across the task corpus, groups tasks dynamically by category, and validates the benchmark's core hypotheses.
 
 ## 1. Core Metrics Comparison Summary

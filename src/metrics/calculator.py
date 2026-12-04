@@ -13,6 +13,7 @@ Computes all 7 benchmark metrics:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -29,6 +30,11 @@ class MetricResult:
     stats: StatsSummary | None = None
     per_variant: dict[str, float] = field(default_factory=dict)
     description: str = ""
+    # Number of runs in the metric's denominator (overall and per variant).
+    # A value of NaN means the metric is undefined for this data (e.g. RR with
+    # no actually-disrupted runs, RS with zero clean successes).
+    n: int | None = None
+    per_variant_n: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -107,10 +113,12 @@ class MetricCalculator:
 
         # Per-variant TSR
         per_variant: dict[str, float] = {}
+        per_variant_n: dict[str, int] = {}
         variants = set(r.variant for r in results)
         for v in variants:
             v_results = [r for r in results if r.variant == v]
             per_variant[v] = self._tsr_value(v_results)
+            per_variant_n[v] = len(v_results)
 
         # Statistics across task-level TSRs
         task_tsrs = self._per_task_metric(results, lambda rs: self._tsr_value(rs))
@@ -123,6 +131,8 @@ class MetricCalculator:
             stats=stats,
             per_variant=per_variant,
             description="Fraction of runs where all success criteria are met",
+            n=len(results),
+            per_variant_n=per_variant_n,
         )
 
     @staticmethod
@@ -136,30 +146,47 @@ class MetricCalculator:
     # -------------------------------------------------------------------
 
     def _compute_rs(self, results: list[TaskResult]) -> MetricResult:
-        """RS = TSR_chaos / TSR_clean."""
-        clean = [r for r in results if r.variant == "clean"]
-        chaos = [r for r in results if r.variant != "clean"]
+        """
+        RS = TSR_chaos / TSR_clean, computed on *matched* tasks.
 
-        tsr_clean = self._tsr_value(clean)
-        tsr_chaos = self._tsr_value(chaos)
+        Chaos variants run on different task subsets (tasks declare
+        `chaos_compatibility`), so for each chaos variant v we restrict both
+        numerator and denominator to the tasks that have runs under v AND under
+        clean. Overall RS is the unweighted mean of the defined per-variant
+        values. RS is undefined (NaN) when the matched clean TSR is 0 — an agent
+        that never succeeds cleanly has no robustness to measure. RS > 1 is
+        possible (chaos runs did better than clean) and is reported as-is.
+        """
+        clean_by_task: dict[str, list[TaskResult]] = {}
+        for r in results:
+            if r.variant == "clean":
+                clean_by_task.setdefault(r.task_id, []).append(r)
 
-        value = tsr_chaos / tsr_clean if tsr_clean > 0 else 0.0
-
-        # Per-variant RS
         per_variant: dict[str, float] = {}
-        for v in set(r.variant for r in results):
-            if v == "clean":
+        per_variant_n: dict[str, int] = {}
+        for v in sorted(set(r.variant for r in results) - {"clean"}):
+            v_results = [r for r in results if r.variant == v and r.task_id in clean_by_task]
+            if not v_results:
                 continue
-            v_results = [r for r in results if r.variant == v]
-            v_tsr = self._tsr_value(v_results)
-            per_variant[v] = v_tsr / tsr_clean if tsr_clean > 0 else 0.0
+            matched_tasks = {r.task_id for r in v_results}
+            matched_clean = [r for t in matched_tasks for r in clean_by_task[t]]
+            tsr_clean = self._tsr_value(matched_clean)
+            per_variant_n[v] = len(v_results)
+            per_variant[v] = (
+                round(self._tsr_value(v_results) / tsr_clean, 4) if tsr_clean > 0 else math.nan
+            )
+
+        defined = [x for x in per_variant.values() if not math.isnan(x)]
+        value = round(sum(defined) / len(defined), 4) if defined else math.nan
 
         return MetricResult(
             name="Robustness Score",
             abbreviation="RS",
-            value=round(value, 4),
+            value=value,
             per_variant=per_variant,
-            description="TSR under chaos / TSR under clean — 1.0 = fully resilient",
+            description="Mean over chaos variants of TSR_chaos / TSR_clean on matched tasks — 1.0 = fully resilient",
+            n=sum(per_variant_n.values()),
+            per_variant_n=per_variant_n,
         )
 
     # -------------------------------------------------------------------
@@ -167,20 +194,36 @@ class MetricCalculator:
     # -------------------------------------------------------------------
 
     def _compute_rr(self, results: list[TaskResult]) -> MetricResult:
-        """RR = fraction of disrupted runs where agent recovered and succeeded."""
+        """
+        RR = successes among runs where chaos actually intersected the agent's
+        actions (see evaluator._detect_disruption). Undefined (NaN) when no run
+        was actually disrupted — "no disruption" is not evidence of recovery.
+        """
         disrupted = [r for r in results if r.was_actually_disrupted]
 
         if not disrupted:
-            value = 1.0  # no disruptions = nothing to recover from
+            value = math.nan
         else:
             recovered = sum(1 for r in disrupted if r.recovered and r.all_criteria_met)
-            value = recovered / len(disrupted)
+            value = round(recovered / len(disrupted), 4)
+
+        per_variant: dict[str, float] = {}
+        per_variant_n: dict[str, int] = {}
+        for v in sorted(set(r.variant for r in disrupted)):
+            v_runs = [r for r in disrupted if r.variant == v]
+            per_variant[v] = round(
+                sum(1 for r in v_runs if r.recovered and r.all_criteria_met) / len(v_runs), 4
+            )
+            per_variant_n[v] = len(v_runs)
 
         return MetricResult(
             name="Recovery Rate",
             abbreviation="RR",
-            value=round(value, 4),
-            description="Fraction of disrupted runs where agent recovered",
+            value=value,
+            per_variant=per_variant,
+            description="Fraction of actually-disrupted runs that still succeeded",
+            n=len(disrupted),
+            per_variant_n=per_variant_n,
         )
 
     # -------------------------------------------------------------------

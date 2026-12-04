@@ -86,3 +86,25 @@ class TestChaosInjector:
     def test_is_not_running_initially(self):
         injector = ChaosInjector()
         assert not injector.is_running
+
+
+def test_first_injection_uses_first_delay_range():
+    """Regression: the first injection used frequency_range (10-90 s), so runs
+    shorter than that never experienced chaos."""
+    from src.chaos.scheduler import ChaosScheduler
+
+    sched = ChaosScheduler(seed=1, jitter_pct=0.0)
+    delays: list[float] = []
+    sched._random_delay = lambda rng: delays.append(rng) or 999.0  # type: ignore[method-assign]
+    sched.start()
+    sched.schedule_recurring("popup_spawner", (15.0, 45.0), lambda: None,
+                             first_delay_range=(0.5, 3.0))
+    sched.stop()
+    assert delays == [(0.5, 3.0)]
+
+
+def test_randomization_config_defaults_to_early_first_injection():
+    from src.core.config import ChaosRandomizationConfig
+
+    cfg = ChaosRandomizationConfig()
+    assert cfg.first_injection_delay_range[1] <= 5.0

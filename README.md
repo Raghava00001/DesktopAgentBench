@@ -6,18 +6,18 @@
 
 DesktopAgentBench evaluates the production readiness of desktop automation agents by testing them under realistic but safe adversarial conditions. It doesn't build an agent — it stress-tests yours.
 
-> **v1.0** — 30 tasks · 8 categories · 7 chaos modules · 7 metrics · 6 baseline agents · **7,280 total runs**
+> ⚠️ **The v1.0 evaluation results are withdrawn.** The "UFO", "Claude" and "OmniParser" baselines were scripted stand-ins with hard-coded outcomes, not the real systems. In addition, no chaos event reached any v1 run, and four metrics were mis-implemented. Do not cite the v1 numbers (including "7,280 runs" and "UFO TSR 0.6464"). Details: [docs/V1_RESULTS_WITHDRAWN.md](docs/V1_RESULTS_WITHDRAWN.md).
 
 | Stat | Value |
 |------|-------|
 | Tasks (dev split) | 30 |
 | Categories | 8 (calculator, text_editor, file_manager, graphics, browser, multi_app, settings, task_manager) |
-| Chaos profiles | 10 |
-| Baseline agents | 6 (noop, random, rule, ufo, claude, omniparser) |
-| Total evaluation runs | 7,280 |
-| Best agent TSR (UFO) | 0.6464 |
+| Chaos modules / profiles | 7 modules · clean, 7 isolated, mild, moderate, severe |
+| Metrics | 7 (definitions v2, exposure-aware) |
+| Reference fixtures | noop, random, rule, plus 3 scripted fixtures (harness validation only; not real agents) |
+| Evaluated real agents | none yet. The [leaderboard](LEADERBOARD.md) is empty until v2 results exist |
 
-See [LEADERBOARD.md](LEADERBOARD.md) to compare all six baselines. See [docs/research_paper.md](docs/research_paper.md) for full results and analysis.
+See [docs/research_paper.md](docs/research_paper.md) for the design, the metric definitions and the exposure-validity audit.
 
 
 ## Key Features
@@ -107,7 +107,7 @@ See [docs/METRICS.md](docs/METRICS.md) for formulas and computation details.
 ## Safety
 
 All chaos injections are:
-- **Non-destructive** — No system modifications, registry changes, or file deletions
+- **Non-destructive** — The chaos modules make no system modifications, registry changes, or file deletions. *Agents under test can.* The built-in scripted fixtures write task artifacts and HKCU theme/taskbar registry values to satisfy success criteria, so run benchmarks in a VM or a dedicated Windows user profile.
 - **Reversible** — All modules implement cleanup with original state restoration
 - **Sandboxed** — Chaos windows are owned by the benchmark process
 - **Logged** — Every injection event is recorded with timestamps

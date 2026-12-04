@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import math
+
 import pytest
 
 from src.core.evaluator import TaskResult
@@ -129,6 +132,67 @@ class TestMetricCalculator:
         metrics = calc.compute_all(results)
         # LHDI = 2 / (1 + 1) = 1.0
         assert metrics.lhdi.value == 1.0
+
+    def test_rr_undefined_without_disrupted_runs(self):
+        # Regression: RR used to be 1.0 (or ~TSR) when chaos never fired.
+        calc = MetricCalculator()
+        results = [self._make_result(variant="popup", success=True, disrupted=False)]
+        metrics = calc.compute_all(results)
+        assert math.isnan(metrics.rr.value)
+        assert metrics.rr.n == 0
+
+    def test_rr_counts_only_disrupted_runs(self):
+        calc = MetricCalculator()
+        results = [
+            self._make_result(variant="popup", success=True, disrupted=True, recovered=True),
+            self._make_result(variant="popup", success=False, disrupted=True),
+            self._make_result(variant="popup", success=True, disrupted=False),  # ignored
+        ]
+        metrics = calc.compute_all(results)
+        assert metrics.rr.value == 0.5
+        assert metrics.rr.n == 2
+        assert metrics.rr.per_variant_n == {"popup": 2}
+
+    def test_rs_uses_matched_tasks(self):
+        # Clean runs on t1 (success) and t2 (failure); popup only runs on t1.
+        # Unmatched RS would be 1.0 / 0.5 = 2.0; matched RS is 1.0 / 1.0 = 1.0.
+        calc = MetricCalculator()
+        results = [
+            self._make_result(task_id="t1", variant="clean", success=True),
+            self._make_result(task_id="t2", variant="clean", success=False),
+            self._make_result(task_id="t1", variant="popup", success=True),
+        ]
+        metrics = calc.compute_all(results)
+        assert metrics.rs.per_variant["popup"] == 1.0
+        assert metrics.rs.value == 1.0
+
+    def test_rs_undefined_when_never_succeeds_clean(self):
+        calc = MetricCalculator()
+        results = [
+            self._make_result(variant="clean", success=False),
+            self._make_result(variant="popup", success=False),
+        ]
+        metrics = calc.compute_all(results)
+        assert math.isnan(metrics.rs.value)
+
+    def test_tsr_reports_per_variant_denominators(self):
+        calc = MetricCalculator()
+        results = [
+            self._make_result(variant="clean"),
+            self._make_result(variant="clean"),
+            self._make_result(variant="popup"),
+        ]
+        metrics = calc.compute_all(results)
+        assert metrics.tsr.per_variant_n == {"clean": 2, "popup": 1}
+
+    def test_json_report_has_no_nan(self, tmp_path):
+        from src.metrics.reporter import Reporter
+        calc = MetricCalculator()
+        metrics = calc.compute_all([self._make_result(variant="clean", success=False)])
+        path = Reporter(tmp_path).generate_json(metrics, "run")
+        text = path.read_text(encoding="utf-8")
+        assert "NaN" not in text
+        assert json.loads(text)["rr"]["value"] is None
 
     def test_empty_results(self):
         calc = MetricCalculator()

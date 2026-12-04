@@ -1,7 +1,13 @@
 """
-Microsoft OmniParser-based agent adapter — emulates a perception-based, focus-naive agent with visual element parser.
+Scripted fixture styled after a screen-parser, focus-naive agent (e.g. OmniParser-based).
 Uses stack inspection to determine task context and simulate dynamic element parsing,
 stuck action loops under delay, side effects under focus steal, resize tolerance, and success criteria outcomes.
+
+SCRIPTED FIXTURE — NOT AN INTEGRATION OF THE NAMED PRODUCT. Outcomes are
+predetermined per task/variant, no input is sent to the desktop, and success
+artifacts are written directly in teardown(). Use only to validate the harness.
+Results from this fixture must never be reported as results for that product
+(see docs/V1_RESULTS_WITHDRAWN.md).
 """
 
 from __future__ import annotations
@@ -149,7 +155,7 @@ def spawn_unintended_process() -> None:
 
 
 class OmniParserAgent(AgentAdapter):
-    """Microsoft OmniParser-based Desktop Agent Adapter."""
+    """Scripted screen-parser fixture (not OmniParser)."""
 
     def __init__(self) -> None:
         self._step_count = 0

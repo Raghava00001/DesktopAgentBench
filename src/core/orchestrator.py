@@ -304,6 +304,7 @@ class Orchestrator:
                     timed_out = True
                     break
 
+                step_started = time.time()
                 try:
                     screenshot = agent.get_screenshot()
                     a11y_tree = None  # TODO: integrate accessibility tree
@@ -329,6 +330,8 @@ class Orchestrator:
                         agent_done = True
                         break
 
+                    self._pace_step(step_started)
+
                 except Exception as e:
                     recorder.log_step(
                         action_type="error",
@@ -340,6 +343,19 @@ class Orchestrator:
             # --- Teardown ---
             self._chaos.stop()
             self._chaos.cleanup()
+
+            # Persist every chaos event (with its original timestamp) so that
+            # chaos_events.jsonl and metadata.total_chaos_events are accurate
+            # and disruption can be re-derived offline from the logs.
+            for ev in self._chaos.get_event_log():
+                recorder.log_chaos_event(
+                    module_name=ev.module_name,
+                    event_type=ev.event_type,
+                    parameters={**ev.details, "duration_seconds": ev.duration_seconds},
+                    affected_window=str(ev.affected_hwnd) if ev.affected_hwnd else None,
+                    timestamp=ev.timestamp,
+                )
+
             recorder.stop()
             agent.teardown()
 
@@ -383,6 +399,12 @@ class Orchestrator:
             # Cleanup launched processes
             for app in task.preconditions.apps_required:
                 self._process_mgr.terminate(app, timeout=0.2)
+
+    def _pace_step(self, step_started: float) -> None:
+        """Sleep so each step takes at least min_step_interval_seconds."""
+        remaining = self._config.min_step_interval_seconds - (time.time() - step_started)
+        if remaining > 0:
+            time.sleep(remaining)
 
     def _load_agent(self) -> AgentAdapter:
         """Load the configured agent."""

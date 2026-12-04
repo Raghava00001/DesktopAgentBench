@@ -152,9 +152,10 @@ class Recorder:
         event_type: str,
         parameters: dict[str, Any] | None = None,
         affected_window: str | None = None,
+        timestamp: float | None = None,
     ) -> ChaosEventRecord:
-        """Record a chaos injection event."""
-        now = time.time()
+        """Record a chaos injection event (at `timestamp`, default now)."""
+        now = timestamp if timestamp is not None else time.time()
         elapsed = now - self._start_time if self._start_time else 0.0
 
         event = ChaosEventRecord(

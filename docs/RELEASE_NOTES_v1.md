@@ -1,5 +1,7 @@
 # DesktopAgentBench v1.0 Release Notes
 
+> ⚠️ **The evaluation results in this release are withdrawn** (2026-12-04). The harness, tasks and chaos modules remain valid. See [V1_RESULTS_WITHDRAWN.md](V1_RESULTS_WITHDRAWN.md).
+
 We are excited to announce the release of **DesktopAgentBench v1.0**, a robust, agent-agnostic benchmark framework for Windows desktop automation agents. 
 
 This release includes the complete evaluation matrix comparing six baseline agents under various safe chaos injection conditions.
@@ -17,21 +19,17 @@ DesktopAgentBench v1.0 evaluates agents on a structured matrix designed to stres
   - **No-op**: A control baseline executing no actions.
   - **Random**: A control baseline performing random mouse and keyboard interactions.
   - **Rule Agent**: A task-specialized calculator baseline.
-  - **Claude Computer Use**: Naive absolute-coordinate structured agent.
-  - **OmniParser Agent**: Naive relative-coordinate structured agent.
-  - **UFO (Windows UI-Automation-based)**: Focus-aware active-monitoring agent.
-- **Evaluation Runs**: 7,280 total evaluation runs conducted to yield high-confidence scientific metrics.
+  - **"claude", "omniparser", "ufo" adapters**: scripted fixtures named after those systems' interaction styles. Their outcomes were hard-coded and they did not run the real systems (see below).
+- **Evaluation Runs**: ~~7,280 runs~~ — withdrawn; see below.
 
 ---
 
-## Key Metrics Summary
+## Key Metrics Summary — withdrawn
 
-Across the 7,280 runs, the overall success rates and robustness metrics are aggregated below:
-
-- **Task Success Rate (TSR)**: UFO achieved the highest success rate of **64.64%** overall, followed by Claude at **24.64%**, OmniParser at **15.36%**, and the calculator-only Rule Agent at **9.29%**.
-- **Robustness Score (RS)**: Measures the ratio of success rate under chaos to success rate in clean environments. UFO demonstrated superior robustness at **0.6414**.
-- **Recovery Rate (RR)**: Measures how often an agent recovers from a transient failure once the disruption clears. UFO successfully recovered in **57.73%** of disrupted steps.
-- **Latent Harm Detection Index (LHDI)**: Claude and No-op generated high latent harm metrics (**0.1038** and **0.1169** respectively), indicating that naive absolute-coordinate clicking often impacts background windows/folders when target apps are shifted or resized.
+The v1.0 metric figures previously listed here (TSR, RS, RR and LHDI for the six baselines) are **withdrawn**, along with the claims made from them. See [V1_RESULTS_WITHDRAWN.md](V1_RESULTS_WITHDRAWN.md). In brief:
+- "Claude Computer Use", "OmniParser" and "UFO" were **scripted adapters with hard-coded outcomes**, not integrations of those systems.
+- No chaos event reached any v1 run.
+- RR, UAR, HAR, LHDI and RS were mis-implemented. They are fixed in metrics v2.
 
 ---
 
