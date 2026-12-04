@@ -1,0 +1,45 @@
+{
+  "task_id": "settings_004",
+  "version": "1.0",
+  "category": "settings",
+  "app": "settings",
+  "split": "dev",
+  "difficulty": "medium",
+  "title": "Left-align the taskbar",
+  "description": "Change the taskbar alignment to Left in Settings.",
+  "natural_language_instruction": "Open Settings, go to Personalization > Taskbar > Taskbar behaviors, and set Taskbar alignment to 'Left'.",
+  "preconditions": {
+    "apps_required": [],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "registry_value",
+      "registry_key": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarAl",
+      "registry_value": "0"
+    }
+  ],
+  "partial_credit_criteria": [],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification",
+    "scroll_hide"
+  ],
+  "max_steps": 25,
+  "timeout_seconds": 150,
+  "tags": [
+    "single_app",
+    "settings",
+    "navigation"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": "Changes a per-user shell setting; run in a VM."
+  }
+}

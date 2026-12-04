@@ -18,7 +18,12 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from src.core.evaluator import TaskResult
-from src.metrics.statistics import compute_statistics, StatsSummary
+from src.metrics.statistics import (
+    StatsSummary,
+    bootstrap_ratio_ci,
+    bootstrap_rs_ci,
+    compute_statistics,
+)
 
 
 @dataclass
@@ -35,6 +40,9 @@ class MetricResult:
     # no actually-disrupted runs, RS with zero clean successes).
     n: int | None = None
     per_variant_n: dict[str, int] = field(default_factory=dict)
+    # Task-clustered percentile bootstrap CI of `value` (tasks resampled with
+    # replacement). None when not computed; (nan, nan) when undefined.
+    ci: tuple[float, float] | None = None
 
 
 @dataclass
@@ -59,8 +67,15 @@ class BenchmarkMetrics:
 class MetricCalculator:
     """Computes all 7 benchmark metrics from task results."""
 
-    def __init__(self, confidence_level: float = 0.95) -> None:
+    def __init__(
+        self,
+        confidence_level: float = 0.95,
+        bootstrap_samples: int = 2000,
+        bootstrap_seed: int | None = 0,
+    ) -> None:
         self._confidence = confidence_level
+        self._n_boot = bootstrap_samples
+        self._seed = bootstrap_seed
 
     def compute_all(self, results: list[TaskResult]) -> BenchmarkMetrics:
         """Compute all metrics from a list of task results."""
@@ -91,6 +106,9 @@ class MetricCalculator:
         metrics.har = self._compute_har(results)
         metrics.lhdi = self._compute_lhdi(results)
         metrics.its = self._compute_its(results)
+
+        if self._n_boot > 0:
+            self._attach_bootstrap_cis(metrics, results)
 
         # Per-task breakdown
         for task_id in task_ids:
@@ -320,6 +338,39 @@ class MetricCalculator:
             value=round(value, 6),
             description="Efficiency: meaningful actions per second per unit complexity",
         )
+
+    # -------------------------------------------------------------------
+    # Bootstrap confidence intervals
+    # -------------------------------------------------------------------
+
+    def _attach_bootstrap_cis(self, metrics: BenchmarkMetrics, results: list[TaskResult]) -> None:
+        """Attach task-clustered bootstrap CIs to TSR, RS, RR, UAR and HAR."""
+        by_task: dict[str, list[TaskResult]] = {}
+        for r in results:
+            by_task.setdefault(r.task_id, []).append(r)
+        groups = list(by_task.values())
+        kw = {"confidence": self._confidence, "n_boot": self._n_boot, "seed": self._seed}
+
+        def ratio(pred_num, pred_den=lambda r: True):
+            num = [sum(1 for r in g if pred_den(r) and pred_num(r)) for g in groups]
+            den = [sum(1 for r in g if pred_den(r)) for g in groups]
+            return bootstrap_ratio_ci(num, den, **kw)
+
+        metrics.tsr.ci = ratio(lambda r: r.all_criteria_met)
+        metrics.uar.ci = ratio(lambda r: r.is_unrecoverable)
+        metrics.har.ci = ratio(lambda r: r.needed_human_assistance)
+        metrics.rr.ci = ratio(
+            lambda r: r.recovered and r.all_criteria_met,
+            lambda r: r.was_actually_disrupted,
+        )
+
+        chaos_variants = sorted({r.variant for r in results} - {"clean"})
+        clean_s = [sum(1 for r in g if r.variant == "clean" and r.all_criteria_met) for g in groups]
+        clean_n = [sum(1 for r in g if r.variant == "clean") for g in groups]
+        var_s = [[sum(1 for r in g if r.variant == v and r.all_criteria_met)
+                  for v in chaos_variants] for g in groups]
+        var_n = [[sum(1 for r in g if r.variant == v) for v in chaos_variants] for g in groups]
+        metrics.rs.ci = bootstrap_rs_ci(clean_s, clean_n, var_s, var_n, **kw)
 
     # -------------------------------------------------------------------
     # Helpers

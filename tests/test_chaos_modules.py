@@ -108,3 +108,72 @@ def test_randomization_config_defaults_to_early_first_injection():
 
     cfg = ChaosRandomizationConfig()
     assert cfg.first_injection_delay_range[1] <= 5.0
+
+
+class _CountingModule(ChaosModule):
+    """Minimal module that records injections without touching the desktop."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def name(self) -> str:
+        return "popup_spawner"
+
+    def configure(self, config: dict) -> None:
+        pass
+
+    def is_safe(self) -> bool:
+        return True
+
+    def inject(self, context: ChaosContext) -> ChaosEvent:
+        import time as _t
+        self.calls += 1
+        return ChaosEvent(module_name=self.name(), event_type="injected", timestamp=_t.time())
+
+    def cleanup(self) -> None:
+        pass
+
+
+def _step_injector(steps: list[int]) -> tuple[ChaosInjector, _CountingModule]:
+    profile = ChaosProfileConfig(profile_name="popup")
+    profile.randomization.trigger_mode = "step"
+    profile.randomization.trigger_steps = steps
+    profile.randomization.step_settle_seconds = 0.0
+    inj = ChaosInjector()
+    inj.configure(profile)  # no modules enabled; add one by hand
+    mod = _CountingModule()
+    inj._active_modules["popup_spawner"] = mod
+    inj.start()
+    return inj, mod
+
+
+def test_step_trigger_injects_only_at_trigger_steps():
+    inj, mod = _step_injector([1, 3])
+    fired = [inj.on_agent_step(s) for s in range(5)]
+    inj.stop()
+    assert fired == [0, 1, 0, 1, 0]
+    assert mod.calls == 2
+    assert [e.event_type for e in inj.get_event_log()] == ["injected", "injected"]
+
+
+def test_step_trigger_fires_once_per_step():
+    inj, mod = _step_injector([0])
+    inj.on_agent_step(0)
+    inj.on_agent_step(0)
+    inj.stop()
+    assert mod.calls == 1
+
+
+def test_step_trigger_is_noop_in_timed_mode():
+    inj = ChaosInjector()
+    inj.configure(ChaosProfileConfig(profile_name="clean"))
+    inj.start()
+    assert inj.on_agent_step(1) == 0
+    inj.stop()
+
+
+def test_trigger_steps_validated_and_sorted():
+    from src.core.config import ChaosRandomizationConfig
+    assert ChaosRandomizationConfig(trigger_steps=[3, 1, 1]).trigger_steps == [1, 3]
+    with pytest.raises(ValueError):
+        ChaosRandomizationConfig(trigger_steps=[-1])

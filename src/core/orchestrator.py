@@ -161,6 +161,34 @@ class Orchestrator:
         return metrics
 
     @staticmethod
+    def _prepare_preconditions(task: Task) -> None:
+        """Create the task's required input files/folders fresh for every run.
+
+        Runs after _clean_task_artifacts, so a task that edits an input file in
+        place (its success path is also a precondition) starts from the seed.
+        """
+        seeds = task.preconditions.file_seeds
+        for raw in task.preconditions.files_required:
+            p = Path(os.path.expandvars(raw))
+            seed = seeds.get(raw)
+            try:
+                if seed == "<dir>" or (seed is None and not p.suffix):
+                    p.mkdir(parents=True, exist_ok=True)
+                    continue
+                p.parent.mkdir(parents=True, exist_ok=True)
+                if p.is_dir():
+                    shutil.rmtree(p)
+                if seed == "<image>" or (seed is None and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".bmp")):
+                    from PIL import Image, ImageDraw
+                    img = Image.new("RGB", (320, 240), "white")
+                    ImageDraw.Draw(img).rectangle((60, 60, 260, 180), outline="black", width=4)
+                    img.save(p)
+                else:
+                    p.write_text(seed or "", encoding="utf-8")
+            except OSError as e:
+                logger.warning(f"Could not prepare precondition {p}: {e}")
+
+    @staticmethod
     def _clean_task_artifacts(task: Task) -> None:
         """Remove files/dirs/clipboard that success criteria will check.
 
@@ -228,6 +256,19 @@ class Orchestrator:
                 except Exception:
                     pass
 
+    def _apply_trigger_override(self, profile: ChaosProfileConfig) -> ChaosProfileConfig:
+        """Apply the run-wide chaos trigger override (if any) to a variant profile."""
+        mode = self._config.chaos_trigger_mode
+        steps = self._config.chaos_trigger_steps
+        if mode is None and steps is None:
+            return profile
+        profile = profile.model_copy(deep=True)
+        if mode is not None:
+            profile.randomization.trigger_mode = mode
+        if steps is not None:
+            profile.randomization.trigger_steps = sorted(set(steps))
+        return profile
+
     def _execute_single_run(
         self,
         ctx: RunContext,
@@ -241,6 +282,7 @@ class Orchestrator:
         try:
             # --- Clean stale artifacts from prior runs ---
             self._clean_task_artifacts(task)
+            self._prepare_preconditions(task)
 
             # --- Setup ---
             pre_state = self._process_mgr.capture_state()
@@ -266,11 +308,16 @@ class Orchestrator:
 
             # Configure chaos
             self._chaos.configure(
-                profile=variant.chaos_profile,
+                profile=self._apply_trigger_override(variant.chaos_profile),
                 target_hwnd=target_window.hwnd if target_window else None,
                 target_title=target_window.title if target_window else "",
                 target_process=task.app,
             )
+
+            # Scripted fixtures (harness validation only) are told the task and
+            # variant explicitly; real agents never receive this.
+            if getattr(agent, "is_scripted_fixture", False):
+                agent.set_fixture_context(task.task_id, variant.variant_name)
 
             # Initialize agent
             agent.setup(
@@ -307,9 +354,16 @@ class Orchestrator:
                 step_started = time.time()
                 try:
                     screenshot = agent.get_screenshot()
-                    a11y_tree = None  # TODO: integrate accessibility tree
+                    a11y_tree = None
+                    if agent.supports_accessibility_tree():
+                        from src.platform.a11y import capture_foreground_tree
+                        a11y_tree = capture_foreground_tree()
 
                     action = agent.decide(screenshot, a11y_tree, task.natural_language_instruction)
+
+                    # Step-triggered chaos fires after the agent has observed and
+                    # decided, but before its action lands (no-op in timed mode).
+                    self._chaos.on_agent_step(step)
 
                     success = agent.execute_action(action)
 

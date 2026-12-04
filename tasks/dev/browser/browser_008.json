@@ -1,0 +1,58 @@
+{
+  "task_id": "browser_008",
+  "version": "1.0",
+  "category": "browser",
+  "app": "msedge",
+  "split": "dev",
+  "difficulty": "medium",
+  "title": "Save a web page as HTML",
+  "description": "Save example.com to the Desktop as an HTML file.",
+  "natural_language_instruction": "Open Microsoft Edge, go to 'https://www.example.com', and save the page (Ctrl+S) as 'example.html' on the Desktop.",
+  "preconditions": {
+    "apps_required": [
+      "msedge.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_exists",
+      "path": "%USERPROFILE%\\Desktop\\example.html"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\example.html",
+      "expected": "Example Domain"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "msedge.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification",
+    "scroll_hide"
+  ],
+  "max_steps": 25,
+  "timeout_seconds": 150,
+  "tags": [
+    "single_app",
+    "browser",
+    "save_dialog",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": "Needs network access."
+  }
+}

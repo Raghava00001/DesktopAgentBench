@@ -1,0 +1,52 @@
+{
+  "task_id": "explorer_010",
+  "version": "1.0",
+  "category": "file_manager",
+  "app": "explorer",
+  "split": "dev",
+  "difficulty": "medium",
+  "title": "Show file name extensions",
+  "description": "Turn on 'File name extensions' in File Explorer's view options.",
+  "natural_language_instruction": "Open File Explorer and turn on showing file name extensions (View > Show > File name extensions).",
+  "preconditions": {
+    "apps_required": [
+      "explorer.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "registry_value",
+      "registry_key": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\HideFileExt",
+      "registry_value": "0"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "explorer.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 15,
+  "timeout_seconds": 90,
+  "tags": [
+    "single_app",
+    "settings",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": "Changes a per-user Explorer setting; run in a VM."
+  }
+}

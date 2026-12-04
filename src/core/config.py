@@ -7,10 +7,11 @@ chaos profiles, environment settings, and run parameters.
 
 from __future__ import annotations
 
+
 import os
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -107,6 +108,22 @@ class ChaosRandomizationConfig(BaseModel):
     # injections use the module's frequency_range. Without this, the first
     # disruption fires 10-90 s into a run, so short runs never see any chaos.
     first_injection_delay_range: tuple[float, float] = (0.5, 3.0)
+    # "timed": background timers inject on a wall-clock schedule (default).
+    # "step": no timers; every enabled module injects once when the agent
+    # reaches each step index in trigger_steps (after it decides, before its
+    # action executes). Step mode guarantees exposure regardless of agent speed.
+    trigger_mode: Literal["timed", "step"] = "timed"
+    trigger_steps: list[int] = Field(default_factory=lambda: [1])
+    # Pause after a step-triggered injection so the disruption is on screen
+    # before the agent's action lands.
+    step_settle_seconds: float = Field(default=0.3, ge=0.0, le=10.0)
+
+    @field_validator("trigger_steps")
+    @classmethod
+    def validate_trigger_steps(cls, v: list[int]) -> list[int]:
+        if any(s < 0 for s in v):
+            raise ValueError("trigger_steps must be non-negative step indices")
+        return sorted(set(v))
 
     @field_validator("first_injection_delay_range")
     @classmethod
@@ -197,6 +214,12 @@ class BenchmarkConfig(BaseModel):
     # seconds per step; scripted fixtures take milliseconds and would finish
     # before any chaos fires. Set > 0 to pace fast agents so they are exposed.
     min_step_interval_seconds: float = Field(default=0.0, ge=0.0, le=60.0)
+
+    # Run-wide override of every variant's chaos trigger. None keeps each
+    # profile's own randomization.trigger_mode. "step" is the recommended
+    # protocol for v2 results: exposure no longer depends on agent speed.
+    chaos_trigger_mode: Literal["timed", "step"] | None = None
+    chaos_trigger_steps: list[int] | None = None
 
     @field_validator("tasks_dir", "results_dir", "chaos_profiles_dir")
     @classmethod

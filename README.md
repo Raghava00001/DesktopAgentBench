@@ -10,11 +10,13 @@ DesktopAgentBench evaluates the production readiness of desktop automation agent
 
 | Stat | Value |
 |------|-------|
-| Tasks (dev split) | 30 |
+| Tasks (dev split) | 52 |
 | Categories | 8 (calculator, text_editor, file_manager, graphics, browser, multi_app, settings, task_manager) |
 | Chaos modules / profiles | 7 modules · clean, 7 isolated, mild, moderate, severe |
 | Metrics | 7 (definitions v2, exposure-aware) |
-| Reference fixtures | noop, random, rule, plus 3 scripted fixtures (harness validation only; not real agents) |
+| Reference fixtures | noop, random, rule, plus `scripted_focus_aware`, `scripted_coordinate`, `scripted_parser` (harness validation only; not real agents) |
+| Real agents included | `claude_cua` (screenshot-only, Claude computer use), `claude_a11y` (accessibility tree). Implemented and unit-tested, not yet evaluated |
+| Chaos triggering | `--chaos-trigger step`: inject at chosen agent steps, so every chaos run is exposed (recommended) |
 | Evaluated real agents | none yet. The [leaderboard](LEADERBOARD.md) is empty until v2 results exist |
 
 See [docs/research_paper.md](docs/research_paper.md) for the design, the metric definitions and the exposure-validity audit.
@@ -48,7 +50,22 @@ python bench.py run --agent builtin:random --tasks notepad_001 --profile moderat
 
 # Regenerate reports from existing results
 python bench.py report results/
+
+# Paired comparison of two sessions (Wilcoxon + Holm)
+python scripts/compare_agents.py results/session_A results/session_B
 ```
+
+## Running the Claude agents
+
+`claude_cua` and `claude_a11y` send **real mouse and keyboard input**, change per-user settings in some tasks, and call the Claude API, which costs money. Run them in a disposable VM (`scripts/run_in_hyperv.ps1`, untested; it needs Hyper-V on a Windows Pro or Enterprise host), not on your own desktop. Move the mouse into a screen corner to abort (pyautogui's fail-safe).
+
+```bash
+pip install -e ".[agents]"
+ant auth login        # or set ANTHROPIC_API_KEY
+python bench.py run --agent claude_cua --tasks calc_001 --profile clean --chaos-trigger step -n 1
+```
+
+Settings come from environment variables: `DAB_CLAUDE_MODEL` (default `claude-opus-5-5`), `DAB_CLAUDE_EFFORT` (default `medium`), `DAB_CLAUDE_FALLBACKS` (`1` by default: server-side model fallbacks are **on**, and each run's metadata records which model actually served it; set `0` to turn them off), and `DAB_CLAUDE_MAX_TOKENS`.
 
 ## Integrating Your Agent
 
@@ -96,7 +113,7 @@ See [docs/METRICS.md](docs/METRICS.md) for formulas and computation details.
 │   ├── agents/                 # Agent adapter ABC & builtins
 │   ├── metrics/                # Calculator, statistics, reporter
 │   └── platform/               # Win32 utilities
-├── tasks/                      # Task corpus (30 tasks, JSON)
+├── tasks/                      # Task corpus (52 tasks, JSON)
 │   ├── dev/                    # Public development split
 │   └── held_out/               # Private held-out split
 ├── scripts/                    # Experiment scripts

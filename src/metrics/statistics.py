@@ -132,3 +132,146 @@ def pass_at_k(successes: list[bool], k: int) -> float:
         return 0.0
 
     return 1.0 - comb(n - c, k) / comb(n, k)
+
+
+# ---------------------------------------------------------------------------
+# Task-clustered bootstrap and paired comparisons (metrics v2)
+# ---------------------------------------------------------------------------
+#
+# Runs of the same task are not independent (same app, same instructions), so
+# confidence intervals resample *tasks* with replacement and recompute the
+# pooled metric. This is a percentile cluster bootstrap.
+
+DEFAULT_BOOTSTRAP_SAMPLES = 2000
+
+
+def _task_weights(n_tasks: int, n_boot: int, rng: np.random.Generator) -> np.ndarray:
+    """(n_boot, n_tasks) matrix of how often each task is drawn per resample."""
+    idx = rng.integers(0, n_tasks, size=(n_boot, n_tasks))
+    weights = np.zeros((n_boot, n_tasks), dtype=np.float64)
+    rows = np.repeat(np.arange(n_boot), n_tasks)
+    np.add.at(weights, (rows, idx.ravel()), 1.0)
+    return weights
+
+
+def _percentile_ci(samples: np.ndarray, confidence: float) -> tuple[float, float]:
+    samples = samples[~np.isnan(samples)]
+    if samples.size == 0:
+        return (float("nan"), float("nan"))
+    alpha = (1.0 - confidence) / 2.0
+    lo, hi = np.quantile(samples, [alpha, 1.0 - alpha])
+    return (round(float(lo), 4), round(float(hi), 4))
+
+
+def bootstrap_ratio_ci(
+    numerators: list[float],
+    denominators: list[float],
+    confidence: float = 0.95,
+    n_boot: int = DEFAULT_BOOTSTRAP_SAMPLES,
+    seed: int | None = 0,
+) -> tuple[float, float]:
+    """
+    Task-clustered percentile bootstrap CI for a pooled ratio sum(num)/sum(den).
+
+    Each list has one entry per task (e.g. successes and runs for TSR,
+    recovered and disrupted runs for RR). Resamples where the denominator is 0
+    are dropped. Returns (nan, nan) when no task has a positive denominator.
+    """
+    num = np.asarray(numerators, dtype=np.float64)
+    den = np.asarray(denominators, dtype=np.float64)
+    if num.size == 0 or den.sum() <= 0:
+        return (float("nan"), float("nan"))
+    w = _task_weights(num.size, n_boot, np.random.default_rng(seed))
+    tot_den = w @ den
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ratios = np.where(tot_den > 0, (w @ num) / tot_den, np.nan)
+    return _percentile_ci(ratios, confidence)
+
+
+def bootstrap_rs_ci(
+    clean_succ: list[float],
+    clean_n: list[float],
+    chaos_succ: list[list[float]],
+    chaos_n: list[list[float]],
+    confidence: float = 0.95,
+    n_boot: int = DEFAULT_BOOTSTRAP_SAMPLES,
+    seed: int | None = 0,
+) -> tuple[float, float]:
+    """
+    Task-clustered bootstrap CI for matched-task RS (see MetricCalculator._compute_rs).
+
+    clean_succ/clean_n: per task. chaos_succ/chaos_n: per task, per chaos variant
+    (0 runs where the task has no runs under that variant). In each resample,
+    RS_v = TSR_v / TSR_clean over tasks run under both v and clean, and RS is the
+    mean of the defined RS_v.
+    """
+    cs = np.asarray(clean_succ, dtype=np.float64)
+    cn = np.asarray(clean_n, dtype=np.float64)
+    vs = np.asarray(chaos_succ, dtype=np.float64)
+    vn = np.asarray(chaos_n, dtype=np.float64)
+    if cs.size == 0 or vs.ndim != 2 or vs.shape[1] == 0:
+        return (float("nan"), float("nan"))
+    matched = ((vn > 0) & (cn[:, None] > 0)).astype(np.float64)  # (tasks, variants)
+    w = _task_weights(cs.size, n_boot, np.random.default_rng(seed))  # (boot, tasks)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        tsr_v = (w @ vs) / (w @ vn)                                   # (boot, variants)
+        tsr_c = (w @ (matched * cs[:, None])) / (w @ (matched * cn[:, None]))
+        rs_v = np.where(tsr_c > 0, tsr_v / tsr_c, np.nan)
+        rs_v = np.where(np.isfinite(rs_v), rs_v, np.nan)
+        defined = (~np.isnan(rs_v)).sum(axis=1)
+        rs = np.where(defined > 0, np.nansum(rs_v, axis=1) / np.maximum(defined, 1), np.nan)
+    return _percentile_ci(rs, confidence)
+
+
+@dataclass
+class PairedTestResult:
+    """Wilcoxon signed-rank test on per-task paired scores."""
+    n_pairs: int
+    mean_diff: float          # mean of (b - a)
+    statistic: float
+    p_value: float
+    ci_diff: tuple[float, float]  # bootstrap CI of mean(b - a) over tasks
+
+
+def paired_wilcoxon(
+    a: list[float],
+    b: list[float],
+    confidence: float = 0.95,
+    n_boot: int = DEFAULT_BOOTSTRAP_SAMPLES,
+    seed: int | None = 0,
+) -> PairedTestResult:
+    """
+    Two-sided Wilcoxon signed-rank test of paired per-task scores (b vs a).
+
+    Zero differences are handled with Pratt's method. When every difference is
+    zero the test is undefined and p = 1.0 is returned.
+    """
+    x = np.asarray(a, dtype=np.float64)
+    y = np.asarray(b, dtype=np.float64)
+    if x.shape != y.shape:
+        raise ValueError("paired_wilcoxon needs equal-length paired samples")
+    d = y - x
+    n = int(d.size)
+    if n == 0:
+        return PairedTestResult(0, float("nan"), float("nan"), float("nan"),
+                                (float("nan"), float("nan")))
+    rng = np.random.default_rng(seed)
+    boot = d[rng.integers(0, n, size=(n_boot, n))].mean(axis=1)
+    ci = _percentile_ci(boot, confidence)
+    if np.allclose(d, 0.0):
+        return PairedTestResult(n, 0.0, 0.0, 1.0, ci)
+    res = scipy_stats.wilcoxon(y, x, zero_method="pratt", alternative="two-sided")
+    return PairedTestResult(n, round(float(d.mean()), 4), float(res.statistic),
+                            float(res.pvalue), ci)
+
+
+def holm_correction(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni step-down adjusted p-values (same order as input)."""
+    m = len(p_values)
+    order = sorted(range(m), key=lambda i: p_values[i])
+    adjusted = [0.0] * m
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (m - rank) * p_values[i]))
+        adjusted[i] = running
+    return adjusted

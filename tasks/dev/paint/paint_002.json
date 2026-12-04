@@ -9,9 +9,16 @@
   "description": "Open 'rect.png' from the Desktop in Paint, and save it as 'rect.jpg' on the Desktop.",
   "natural_language_instruction": "Open MS Paint, open the file 'rect.png' from your Desktop, and save it under the new name 'rect.jpg' (JPEG format) on your Desktop.",
   "preconditions": {
-    "apps_required": ["mspaint.exe"],
-    "files_required": ["%USERPROFILE%\\Desktop\\rect.png"],
-    "registry_keys": []
+    "apps_required": [
+      "mspaint.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\rect.png"
+    ],
+    "registry_keys": [],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\rect.png": "<image>"
+    }
   },
   "success_criteria": [
     {
@@ -20,11 +27,30 @@
     }
   ],
   "partial_credit_criteria": [
-    { "type": "app_launched", "process": "mspaint.exe", "weight": 0.3 }
+    {
+      "type": "app_launched",
+      "process": "mspaint.exe",
+      "weight": 0.3
+    }
   ],
-  "chaos_compatibility": ["popup", "focus_steal", "delay", "resize", "notification"],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
   "max_steps": 20,
   "timeout_seconds": 120,
-  "tags": ["single_app", "graphics", "conversion", "intermediate"],
-  "metadata": { "author": "benchmark_team", "created": "2025-06-15", "notes": "Tests file loading and Save As JPG." }
+  "tags": [
+    "single_app",
+    "graphics",
+    "conversion",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2025-06-15",
+    "notes": "Tests file loading and Save As JPG."
+  }
 }

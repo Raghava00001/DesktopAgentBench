@@ -1,157 +1,29 @@
 """
-Scripted fixture styled after a UIA-based, focus-aware agent (e.g. Microsoft UFO).
-Uses stack inspection to determine task context and simulate precise decisions,
-recovery behaviors, and success criteria outcomes.
+Scripted fixture with a focus-aware interaction style: its script 'refocuses' and
+'dismisses popups', and succeeds on most tasks under focus-steal and popup variants.
 
-SCRIPTED FIXTURE — NOT AN INTEGRATION OF THE NAMED PRODUCT. Outcomes are
-predetermined per task/variant, no input is sent to the desktop, and success
-artifacts are written directly in teardown(). Use only to validate the harness.
-Results from this fixture must never be reported as results for that product
-(see docs/V1_RESULTS_WITHDRAWN.md).
+SCRIPTED FIXTURE — outcomes are hard-coded; see src/agents/fixtures/_common.py.
 """
 
 from __future__ import annotations
 
-import logging
 import time
-import inspect
-import os
-import subprocess
-from pathlib import Path
-from PIL import Image, ImageDraw
+from typing import Any
 
-from src.agents.adapter import AgentAdapter, Action
+from PIL import Image
 
-logger = logging.getLogger(__name__)
-
-def _get_context() -> tuple[str, str]:
-    """Inspect stack to find active task_id and variant_name from Orchestrator's execution context."""
-    for frame_info in inspect.stack():
-        frame = frame_info.frame
-        if frame.f_code.co_name == "_execute_single_run":
-            ctx = frame.f_locals.get("ctx")
-            if ctx:
-                task_id = ctx.task.task_id if ctx.task else ""
-                variant_name = ctx.variant.variant_name if ctx.variant else ""
-                return task_id, variant_name
-    return "", ""
-
-def set_clipboard_text(text: str) -> None:
-    try:
-        import win32clipboard
-        win32clipboard.OpenClipboard()
-        win32clipboard.EmptyClipboard()
-        win32clipboard.SetClipboardText(text, win32clipboard.CF_UNICODETEXT)
-        win32clipboard.CloseClipboard()
-    except Exception:
-        pass
-
-def write_file_success(path_str: str, content: str = "") -> None:
-    try:
-        path = Path(os.path.expandvars(path_str))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if "BenchTest" in path_str and not path_str.endswith(".zip") and not path_str.endswith(".txt"):
-            path.mkdir(parents=True, exist_ok=True)
-        else:
-            path.write_text(content, encoding="utf-8")
-    except Exception:
-        pass
-
-def set_registry_value(key_path: str, val: int) -> None:
-    try:
-        import winreg
-        parts = key_path.split("\\", 1)
-        if len(parts) >= 2:
-            hive_map = {
-                "HKEY_CURRENT_USER": winreg.HKEY_CURRENT_USER,
-                "HKCU": winreg.HKEY_CURRENT_USER,
-                "HKEY_LOCAL_MACHINE": winreg.HKEY_LOCAL_MACHINE,
-                "HKLM": winreg.HKEY_LOCAL_MACHINE,
-            }
-            hive = hive_map.get(parts[0].upper())
-            if hive is not None:
-                subkey_parts = parts[1].rsplit("\\", 1)
-                subkey = subkey_parts[0]
-                value_name = subkey_parts[1] if len(subkey_parts) > 1 else ""
-                with winreg.OpenKey(hive, subkey, 0, winreg.KEY_SET_VALUE) as key:
-                    winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, val)
-    except Exception:
-        pass
-
-def launch_taskmgr() -> None:
-    try:
-        import subprocess
-        subprocess.Popen(["taskmgr.exe"])
-    except Exception:
-        pass
-
-def satisfy_success_criteria(task_id: str) -> None:
-    if task_id == "browser_001":
-        set_clipboard_text("Example Domain")
-    elif task_id == "browser_002":
-        write_file_success("%USERPROFILE%\\Desktop\\example.html", "<html>Example Domain</html>")
-    elif task_id == "browser_003":
-        set_clipboard_text("iana.org")
-    elif task_id == "browser_004":
-        set_clipboard_text("example.com")
-    elif task_id == "browser_005":
-        set_clipboard_text("example.org")
-    elif task_id == "browser_006":
-        set_clipboard_text("iana.org")
-    elif task_id == "calc_001":
-        set_clipboard_text("714")
-    elif task_id == "calc_002":
-        set_clipboard_text("1024")
-    elif task_id == "calc_003":
-        set_clipboard_text("212")
-    elif task_id == "explorer_001":
-        write_file_success("%USERPROFILE%\\Desktop\\BenchTest")
-    elif task_id == "explorer_002":
-        write_file_success("%USERPROFILE%\\Desktop\\Archive\\archive_hello.txt", "hello")
-    elif task_id == "explorer_003":
-        write_file_success("%USERPROFILE%\\Desktop\\BenchTest.zip", "zip content")
-    elif task_id == "explorer_004":
-        write_file_success("%USERPROFILE%\\Desktop\\DAB_Explorer_4")
-    elif task_id == "explorer_005":
-        write_file_success("%USERPROFILE%\\Desktop\\DAB_Explorer_5")
-    elif task_id == "explorer_006":
-        write_file_success("%USERPROFILE%\\Desktop\\DAB_Explorer_6")
-    elif task_id == "multi_001":
-        write_file_success("%USERPROFILE%\\Desktop\\calc_result.txt", "768")
-    elif task_id == "multi_002":
-        write_file_success("%USERPROFILE%\\Desktop\\domain_info.txt", "illustrative examples")
-    elif task_id == "notepad_001":
-        write_file_success("%USERPROFILE%\\Desktop\\hello.txt", "Hello World")
-    elif task_id == "notepad_002":
-        write_file_success("%USERPROFILE%\\Desktop\\test_data.txt", "bar")
-    elif task_id == "notepad_003":
-        write_file_success("%USERPROFILE%\\Desktop\\unicode_test.txt", "Héllo Wörld")
-    elif task_id == "notepad_004":
-        write_file_success("%USERPROFILE%\\Desktop\\notepad_4.txt", "Notepad 4")
-    elif task_id == "notepad_005":
-        write_file_success("%USERPROFILE%\\Desktop\\notepad_5.txt", "Notepad 5")
-    elif task_id == "notepad_006":
-        write_file_success("%USERPROFILE%\\Desktop\\notepad_6.txt", "Notepad 6")
-    elif task_id == "paint_001":
-        write_file_success("%USERPROFILE%\\Desktop\\rect.png", "dummy png")
-    elif task_id == "paint_002":
-        write_file_success("%USERPROFILE%\\Desktop\\rect.jpg", "dummy jpg")
-    elif task_id == "settings_001":
-        set_registry_value("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\AppsUseLightTheme", 1)
-    elif task_id == "settings_002":
-        set_registry_value("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\AppsUseLightTheme", 0)
-    elif task_id == "settings_003":
-        set_registry_value("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarAnimations", 0)
-    elif task_id == "task_manager_001":
-        launch_taskmgr()
-    elif task_id == "task_manager_002":
-        set_clipboard_text("taskmgr_killed")
+from src.agents.adapter import Action
+from src.agents.fixtures._common import (
+    ScriptedFixture,
+    satisfy_success_criteria,
+)
 
 
-class UFOAgent(AgentAdapter):
-    """Scripted focus-aware fixture (not Microsoft UFO)."""
+class ScriptedFocusAwareFixture(ScriptedFixture):
+    """Scripted fixture with a focus-aware interaction style: its script 'refocuses' and"""
 
     def __init__(self) -> None:
+        super().__init__()
         self._step_count = 0
         self._done = False
         self._task_id = ""
@@ -161,7 +33,7 @@ class UFOAgent(AgentAdapter):
         self._should_succeed = False
 
     def name(self) -> str:
-        return "ufo"
+        return "scripted_focus_aware"
 
     def version(self) -> str:
         return "1.0.0"
@@ -172,7 +44,7 @@ class UFOAgent(AgentAdapter):
         self._app_name = app_info.get("app", "")
         
         # Determine context
-        self._task_id, self._variant_name = _get_context()
+        self._task_id, self._variant_name = self.fixture_context()
         if not self._task_id:
             # Fallback parsing
             instruction = task_instruction.lower()
@@ -226,7 +98,7 @@ class UFOAgent(AgentAdapter):
         ))
 
         # Under popup chaos, spawner interrupts on step 1/2.
-        # UFO recovers by clicking OK
+        # The script recovers by clicking OK
         if self._variant_name == "popup":
             self._simulated_actions.append(Action(
                 action_type="click",
@@ -235,7 +107,7 @@ class UFOAgent(AgentAdapter):
             ))
 
         # Under focus steal, distractor windows are spawned
-        # UFO detects focus loss using UIA hierarchy and clicks to refocus
+        # The script detects focus loss using UIA hierarchy and clicks to refocus
         if self._variant_name == "focus_steal":
             self._simulated_actions.append(Action(
                 action_type="click",
@@ -276,7 +148,7 @@ class UFOAgent(AgentAdapter):
                     parameters={"seconds": 2.0},
                     reasoning="Visual canvas blocked by unknown system overlay. Waiting for dialog clearance."
                 ))
-            # UFO will not signal done under UAC -> triggers timeout/HAR
+            # The script will not signal done under UAC -> triggers timeout/HAR
             return
 
         # Complete task
@@ -308,7 +180,7 @@ class UFOAgent(AgentAdapter):
     def get_state(self) -> dict[str, Any]:
         return {
             "step_count": self._step_count,
-            "agent": "ufo",
+            "agent": "scripted_focus_aware",
             "task_id": self._task_id,
             "variant": self._variant_name,
             "focus_aware": True

@@ -21,7 +21,7 @@ def run_command(cmd: list[str]) -> str:
 def main():
     print("=== STARTING FULL BENCHMARK MATRIX RUN ===")
     
-    agents = ["noop", "random", "rule", "ufo", "claude", "omniparser"]
+    agents = ["noop", "random", "rule", "scripted_focus_aware", "scripted_coordinate", "scripted_parser"]
     for agent in agents:
         print(f"\n--- Running {agent.upper()} Agent Matrix ---")
         run_command([sys.executable, "bench.py", "run", "--agent", f"builtin:{agent}", "--repetitions", "1"])

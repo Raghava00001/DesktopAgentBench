@@ -1,0 +1,53 @@
+{
+  "task_id": "notepad_010",
+  "version": "1.0",
+  "category": "text_editor",
+  "app": "notepad",
+  "split": "dev",
+  "difficulty": "medium",
+  "title": "Save non-ASCII text as UTF-8",
+  "description": "Type text with accented characters and save it as UTF-8.",
+  "natural_language_instruction": "Open Notepad, type exactly 'Café naïve résumé', and save it as 'unicode.txt' on the Desktop using UTF-8 encoding.",
+  "preconditions": {
+    "apps_required": [
+      "notepad.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\unicode.txt",
+      "expected": "Café naïve résumé"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.2
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 20,
+  "timeout_seconds": 120,
+  "tags": [
+    "single_app",
+    "typing",
+    "unicode",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

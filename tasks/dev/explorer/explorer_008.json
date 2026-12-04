@@ -1,0 +1,65 @@
+{
+  "task_id": "explorer_008",
+  "version": "1.0",
+  "category": "file_manager",
+  "app": "explorer",
+  "split": "dev",
+  "difficulty": "medium",
+  "title": "Copy a file into a folder",
+  "description": "Copy report.txt into a new Backup folder, keeping the original.",
+  "natural_language_instruction": "Open File Explorer, go to the Desktop, create a folder named 'Backup', and copy (do not move) 'report.txt' into it, so the original stays on the Desktop.",
+  "preconditions": {
+    "apps_required": [
+      "explorer.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\report.txt"
+    ],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\report.txt": "Quarterly report\n"
+    },
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_exists",
+      "path": "%USERPROFILE%\\Desktop\\Backup"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\Backup\\report.txt",
+      "expected": "Quarterly report"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\report.txt",
+      "expected": "Quarterly report"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "explorer.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 25,
+  "timeout_seconds": 150,
+  "tags": [
+    "single_app",
+    "file_management",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

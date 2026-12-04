@@ -109,15 +109,10 @@ Where `meaningful_steps` excludes wait/noop/done/error and help-request actions,
 
 ## Statistical Reporting
 
-All metrics are reported with:
+**Confidence intervals (primary).** Runs of the same task are correlated, so the 95% CI attached to TSR, RS, RR, UAR and HAR (`ci` in `metrics.json`, and the "Confidence Intervals" table in `report.md`) is a **task-clustered percentile bootstrap**. Tasks are resampled with replacement (2,000 resamples, seed 0), and the pooled metric is recomputed on each resample. For RS, the whole matched-task computation (per-variant ratios, then their mean) is redone in every resample. A CI of `n/a` means the metric is undefined for this data (for example RR with no disrupted runs).
 
-| Statistic | Description |
-|-----------|-------------|
-| Mean | Average across repetitions |
-| Std | Sample standard deviation (Bessel-corrected) |
-| CI Lower | Lower bound of confidence interval |
-| CI Upper | Upper bound of confidence interval |
-| N | Number of data points |
-| Median | Median value |
+**Comparing agents.** `scripts/compare_agents.py` pairs per-task TSR between sessions on the tasks both ran, and runs a two-sided Wilcoxon signed-rank test (Pratt's treatment of zero differences). It also reports a bootstrap CI for the mean paired difference, and Holm-corrects the p-values across all comparisons.
 
-Confidence intervals use Student's t-distribution (appropriate for small N typical of benchmarks).
+**Descriptive statistics (secondary).** `stats` on TSR summarises the per-task TSR values: mean, sample standard deviation, a Student-t interval, n and median. Prefer the bootstrap CI above for inference.
+
+**Exposure.** Every chaos result must be reported with its exposure rate (`scripts/audit_sessions.py`). With `--chaos-trigger step`, every chaos run is exposed by construction. In timed mode, exposure is probabilistic and must be checked.

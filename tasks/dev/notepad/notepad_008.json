@@ -1,0 +1,61 @@
+{
+  "task_id": "notepad_008",
+  "version": "1.0",
+  "category": "text_editor",
+  "app": "notepad",
+  "split": "dev",
+  "difficulty": "medium",
+  "title": "Append a line to an existing note",
+  "description": "Open notes.txt, add a line at the end, and save without losing the existing text.",
+  "natural_language_instruction": "Open the file 'notes.txt' on the Desktop in Notepad. Add a new last line that says 'Bring laptop', keeping the existing text, and save the file.",
+  "preconditions": {
+    "apps_required": [
+      "notepad.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\notes.txt"
+    ],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\notes.txt": "Meeting at 10\n"
+    },
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\notes.txt",
+      "expected": "Meeting at 10"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\notes.txt",
+      "expected": "Bring laptop"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.2
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 25,
+  "timeout_seconds": 150,
+  "tags": [
+    "single_app",
+    "editing",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": "Success path is also the input file; it is re-seeded before every run."
+  }
+}

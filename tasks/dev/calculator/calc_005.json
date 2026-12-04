@@ -1,0 +1,51 @@
+{
+  "task_id": "calc_005",
+  "version": "1.0",
+  "category": "calculator",
+  "app": "calc",
+  "split": "dev",
+  "difficulty": "medium",
+  "title": "Square root",
+  "description": "Compute the square root of 1764 and copy the result.",
+  "natural_language_instruction": "Open the Windows Calculator, compute the square root of 1764, and copy the result to the clipboard.",
+  "preconditions": {
+    "apps_required": [
+      "calc.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "clipboard_content",
+      "expected": "42"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "CalculatorApp.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 15,
+  "timeout_seconds": 90,
+  "tags": [
+    "single_app",
+    "arithmetic",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

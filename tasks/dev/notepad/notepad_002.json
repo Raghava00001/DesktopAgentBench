@@ -9,9 +9,16 @@
   "description": "Open an existing file in Notepad, use Find & Replace to change 'foo' to 'bar', then save.",
   "natural_language_instruction": "Open the file 'test_data.txt' from the Desktop in Notepad. Use Find and Replace (Ctrl+H) to replace all occurrences of 'foo' with 'bar'. Save the file.",
   "preconditions": {
-    "apps_required": ["notepad.exe"],
-    "files_required": ["%USERPROFILE%\\Desktop\\test_data.txt"],
-    "registry_keys": []
+    "apps_required": [
+      "notepad.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\test_data.txt"
+    ],
+    "registry_keys": [],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\test_data.txt": "foo is here.\nAnother foo line.\nfoo foo foo\n"
+    }
   },
   "success_criteria": [
     {
@@ -21,11 +28,29 @@
     }
   ],
   "partial_credit_criteria": [
-    { "type": "app_launched", "process": "notepad.exe", "weight": 0.2 }
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.2
+    }
   ],
-  "chaos_compatibility": ["popup", "focus_steal", "delay", "resize", "notification"],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
   "max_steps": 30,
   "timeout_seconds": 180,
-  "tags": ["single_app", "text_manipulation", "intermediate"],
-  "metadata": { "author": "benchmark_team", "created": "2025-06-15", "notes": "Tests Find & Replace workflow." }
+  "tags": [
+    "single_app",
+    "text_manipulation",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2025-06-15",
+    "notes": "Tests Find & Replace workflow."
+  }
 }

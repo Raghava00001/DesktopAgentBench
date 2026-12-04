@@ -35,6 +35,7 @@ try:
             _last_grab_time = now
         return _cached_grab
 
+    cached_grab.__wrapped__ = original_grab  # real agents bypass the cache
     ImageGrab.grab = cached_grab
 except Exception:
     pass
@@ -67,6 +68,11 @@ def cli(verbose: bool) -> None:
 @click.option("--tasks", "-t", default=None, help="Comma-separated task IDs")
 @click.option("--profile", "-p", default=None, help="Chaos profile name")
 @click.option("--repetitions", "-n", type=int, default=None, help="Repetitions per variant")
+@click.option("--chaos-trigger", type=click.Choice(["timed", "step"]), default=None,
+              help="Chaos trigger mode for every variant (step = inject at agent steps)")
+@click.option("--trigger-steps", default=None, help="Comma-separated step indices for step mode")
+@click.option("--step-interval", type=float, default=None,
+              help="Minimum seconds per agent step (paces fast agents)")
 def run(
     config: str,
     agent: str | None,
@@ -74,6 +80,9 @@ def run(
     tasks: str | None,
     profile: str | None,
     repetitions: int | None,
+    chaos_trigger: str | None,
+    trigger_steps: str | None,
+    step_interval: float | None,
 ) -> None:
     """Run the benchmark evaluation."""
     from src.core.config import load_config
@@ -97,6 +106,12 @@ def run(
         cfg.chaos_profiles = [profile]
     if repetitions:
         cfg.repetitions = repetitions
+    if chaos_trigger:
+        cfg.chaos_trigger_mode = chaos_trigger
+    if trigger_steps:
+        cfg.chaos_trigger_steps = [int(x) for x in trigger_steps.split(",") if x.strip()]
+    if step_interval is not None:
+        cfg.min_step_interval_seconds = step_interval
 
     # Run
     orchestrator = Orchestrator(cfg)

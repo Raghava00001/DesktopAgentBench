@@ -1,0 +1,52 @@
+{
+  "task_id": "browser_007",
+  "version": "1.0",
+  "category": "browser",
+  "app": "msedge",
+  "split": "dev",
+  "difficulty": "easy",
+  "title": "Copy the page URL",
+  "description": "Open example.com in Edge and copy the address-bar URL.",
+  "natural_language_instruction": "Open Microsoft Edge, go to 'https://www.example.com', then copy the page's URL from the address bar to the clipboard.",
+  "preconditions": {
+    "apps_required": [
+      "msedge.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "clipboard_content",
+      "expected": "example.com"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "msedge.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 15,
+  "timeout_seconds": 90,
+  "tags": [
+    "single_app",
+    "browser",
+    "clipboard",
+    "beginner"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": "Needs network access."
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "task_id": "calc_007",
+  "version": "1.0",
+  "category": "calculator",
+  "app": "calc",
+  "split": "dev",
+  "difficulty": "hard",
+  "title": "Decimal to hexadecimal in Programmer mode",
+  "description": "Switch Calculator to Programmer mode and convert 48879 to hex.",
+  "natural_language_instruction": "Open the Windows Calculator, switch to Programmer mode, enter the decimal number 48879, and copy its hexadecimal value to the clipboard.",
+  "preconditions": {
+    "apps_required": [
+      "calc.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "clipboard_content",
+      "expected": "BEEF"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "CalculatorApp.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 25,
+  "timeout_seconds": 150,
+  "tags": [
+    "single_app",
+    "mode_switch",
+    "advanced"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": "Requires changing calculator mode via the navigation menu."
+  }
+}

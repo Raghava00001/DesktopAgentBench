@@ -1,0 +1,56 @@
+{
+  "task_id": "explorer_009",
+  "version": "1.0",
+  "category": "file_manager",
+  "app": "explorer",
+  "split": "dev",
+  "difficulty": "easy",
+  "title": "Rename a file",
+  "description": "Rename draft.txt to final.txt on the Desktop.",
+  "natural_language_instruction": "Open File Explorer, go to the Desktop, and rename the file 'draft.txt' to 'final.txt'.",
+  "preconditions": {
+    "apps_required": [
+      "explorer.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\draft.txt"
+    ],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\draft.txt": "Draft v3\n"
+    },
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\final.txt",
+      "expected": "Draft v3"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "explorer.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 15,
+  "timeout_seconds": 90,
+  "tags": [
+    "single_app",
+    "file_management",
+    "beginner"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

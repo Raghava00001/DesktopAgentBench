@@ -1,0 +1,55 @@
+{
+  "task_id": "notepad_011",
+  "version": "1.0",
+  "category": "text_editor",
+  "app": "notepad",
+  "split": "dev",
+  "difficulty": "easy",
+  "title": "Copy a file's text to the clipboard",
+  "description": "Open quote.txt and copy all of its text to the clipboard.",
+  "natural_language_instruction": "Open the file 'quote.txt' on the Desktop in Notepad, select all of its text, and copy it to the clipboard.",
+  "preconditions": {
+    "apps_required": [
+      "notepad.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\quote.txt"
+    ],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\quote.txt": "The quick brown fox jumps over the lazy dog\n"
+    },
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "clipboard_content",
+      "expected": "The quick brown fox jumps over the lazy dog"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 15,
+  "timeout_seconds": 90,
+  "tags": [
+    "single_app",
+    "clipboard",
+    "beginner"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

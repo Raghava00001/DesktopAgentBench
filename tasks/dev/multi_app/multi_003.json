@@ -1,0 +1,67 @@
+{
+  "task_id": "multi_003",
+  "version": "1.0",
+  "category": "multi_app",
+  "app": "notepad",
+  "split": "dev",
+  "difficulty": "hard",
+  "title": "Compute a sum from a note",
+  "description": "Read two numbers from a text file, add them in Calculator, and save the result.",
+  "natural_language_instruction": "Open 'numbers.txt' on the Desktop in Notepad and read the two numbers in it. Add them using the Windows Calculator, then save the result (just the number) in a new file 'sum.txt' on the Desktop.",
+  "preconditions": {
+    "apps_required": [
+      "notepad.exe",
+      "calc.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\numbers.txt"
+    ],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\numbers.txt": "First: 487\nSecond: 806\n"
+    },
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_exists",
+      "path": "%USERPROFILE%\\Desktop\\sum.txt"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\sum.txt",
+      "expected": "1293"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.15
+    },
+    {
+      "type": "app_launched",
+      "process": "CalculatorApp.exe",
+      "weight": 0.15
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification",
+    "uac"
+  ],
+  "max_steps": 40,
+  "timeout_seconds": 300,
+  "tags": [
+    "multi_app",
+    "cross_app_workflow",
+    "advanced"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

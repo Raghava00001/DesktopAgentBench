@@ -1,0 +1,69 @@
+{
+  "task_id": "explorer_011",
+  "version": "1.0",
+  "category": "file_manager",
+  "app": "explorer",
+  "split": "dev",
+  "difficulty": "hard",
+  "title": "Archive log files",
+  "description": "Move two .log files into a new Archive subfolder.",
+  "natural_language_instruction": "Open File Explorer, go to the 'Logs' folder on the Desktop, create a subfolder named 'Archive', and move both 'a.log' and 'b.log' into it.",
+  "preconditions": {
+    "apps_required": [
+      "explorer.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\Logs\\a.log",
+      "%USERPROFILE%\\Desktop\\Logs\\b.log"
+    ],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\Logs\\a.log": "alpha\n",
+      "%USERPROFILE%\\Desktop\\Logs\\b.log": "bravo\n"
+    },
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_exists",
+      "path": "%USERPROFILE%\\Desktop\\Logs\\Archive"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\Logs\\Archive\\a.log",
+      "expected": "alpha"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\Logs\\Archive\\b.log",
+      "expected": "bravo"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "explorer.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification",
+    "scroll_hide"
+  ],
+  "max_steps": 30,
+  "timeout_seconds": 180,
+  "tags": [
+    "single_app",
+    "file_management",
+    "multi_select",
+    "advanced"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

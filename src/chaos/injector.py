@@ -64,6 +64,7 @@ class ChaosInjector:
         self._lock = threading.Lock()
         self._running = False
         self._start_time: float = 0.0
+        self._fired_steps: set[int] = set()
 
     def configure(
         self,
@@ -128,6 +129,15 @@ class ChaosInjector:
         self._running = True
         self._start_time = time.time()
         self._event_log.clear()
+        self._fired_steps: set[int] = set()
+
+        if self._profile.randomization.trigger_mode == "step":
+            logger.info(
+                f"Chaos in step-trigger mode at steps "
+                f"{self._profile.randomization.trigger_steps}: {list(self._active_modules)}"
+            )
+            return
+
         self._scheduler.start()
 
         # Schedule recurring injections for each active module
@@ -148,6 +158,26 @@ class ChaosInjector:
 
         enabled_names = list(self._active_modules.keys())
         logger.info(f"Chaos injection started with modules: {enabled_names}")
+
+    def on_agent_step(self, step: int) -> int:
+        """
+        Step-trigger hook, called by the orchestrator after the agent decides
+        step `step` and before its action executes. In step mode, injects every
+        active module once per trigger step. Returns the number of injections.
+        """
+        if not self._running or not self._profile or not self._active_modules:
+            return 0
+        rnd = self._profile.randomization
+        if rnd.trigger_mode != "step" or step not in rnd.trigger_steps:
+            return 0
+        if step in self._fired_steps:
+            return 0
+        self._fired_steps.add(step)
+        for module in list(self._active_modules.values()):
+            self._do_injection(module)
+        if rnd.step_settle_seconds > 0:
+            time.sleep(rnd.step_settle_seconds)
+        return len(self._active_modules)
 
     def stop(self) -> None:
         """Stop all chaos injections."""

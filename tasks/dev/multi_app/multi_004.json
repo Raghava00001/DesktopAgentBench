@@ -1,0 +1,65 @@
+{
+  "task_id": "multi_004",
+  "version": "1.0",
+  "category": "multi_app",
+  "app": "notepad",
+  "split": "dev",
+  "difficulty": "hard",
+  "title": "Web heading to a text file",
+  "description": "Copy the heading of example.com into a new Notepad file.",
+  "natural_language_instruction": "Open Microsoft Edge and go to 'https://www.example.com'. Copy the main heading, paste it into a new Notepad document, and save it as 'heading.txt' on the Desktop.",
+  "preconditions": {
+    "apps_required": [
+      "msedge.exe",
+      "notepad.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_exists",
+      "path": "%USERPROFILE%\\Desktop\\heading.txt"
+    },
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\heading.txt",
+      "expected": "Example Domain"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "msedge.exe",
+      "weight": 0.15
+    },
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.15
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification",
+    "uac",
+    "scroll_hide"
+  ],
+  "max_steps": 40,
+  "timeout_seconds": 300,
+  "tags": [
+    "multi_app",
+    "browser",
+    "clipboard",
+    "advanced"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": "Needs network access."
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "task_id": "multi_005",
+  "version": "1.0",
+  "category": "multi_app",
+  "app": "explorer",
+  "split": "dev",
+  "difficulty": "hard",
+  "title": "Rename a file using a name from a note",
+  "description": "Read a target name from a note and rename a file to it in Explorer.",
+  "natural_language_instruction": "Open 'target_name.txt' on the Desktop and read the name in it. Then, in File Explorer, rename the Desktop file 'rename_me.txt' to that name with a '.txt' extension.",
+  "preconditions": {
+    "apps_required": [
+      "notepad.exe",
+      "explorer.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\target_name.txt",
+      "%USERPROFILE%\\Desktop\\rename_me.txt"
+    ],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\target_name.txt": "project_alpha_notes\n",
+      "%USERPROFILE%\\Desktop\\rename_me.txt": "payload\n"
+    },
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_content_matches",
+      "path": "%USERPROFILE%\\Desktop\\project_alpha_notes.txt",
+      "expected": "payload"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.15
+    },
+    {
+      "type": "app_launched",
+      "process": "explorer.exe",
+      "weight": 0.15
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification",
+    "uac"
+  ],
+  "max_steps": 35,
+  "timeout_seconds": 240,
+  "tags": [
+    "multi_app",
+    "file_management",
+    "advanced"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

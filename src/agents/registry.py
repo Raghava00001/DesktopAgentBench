@@ -24,9 +24,11 @@ _BUILTIN_AGENTS: dict[str, str] = {
     "noop": "src.agents.builtin.noop_agent:NoopAgent",
     "random": "src.agents.builtin.random_agent:RandomAgent",
     "rule": "src.agents.builtin.rule_agent:RuleAgent",
-    "ufo": "src.agents.builtin.ufo_agent:UFOAgent",
-    "claude": "src.agents.builtin.claude_agent:ClaudeAgent",
-    "omniparser": "src.agents.builtin.omniparser_agent:OmniParserAgent",
+    "scripted_focus_aware": "src.agents.fixtures.scripted_focus_aware:ScriptedFocusAwareFixture",
+    "scripted_coordinate": "src.agents.fixtures.scripted_coordinate:ScriptedCoordinateFixture",
+    "scripted_parser": "src.agents.fixtures.scripted_parser:ScriptedParserFixture",
+    "claude_cua": "src.agents.claude.computer_use:ClaudeComputerUseAgent",
+    "claude_a11y": "src.agents.claude.a11y_agent:ClaudeA11yAgent",
 }
 
 

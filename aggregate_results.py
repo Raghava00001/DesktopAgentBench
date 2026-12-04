@@ -210,7 +210,7 @@ def main():
         "",
         "Hypotheses and conclusions are not generated automatically. Interpret these tables in the paper, "
         "together with per-variant exposure rates from `scripts/audit_sessions.py` and the `n` shown in each cell. "
-        "Scripted fixtures (noop, random, rule, ufo, claude, omniparser) validate the harness only and must not be ranked as agents.",
+        "Scripted fixtures (noop, random, rule, scripted_*) validate the harness only and must not be ranked as agents.",
         ""
     ] + [
         "",

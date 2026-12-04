@@ -1,0 +1,56 @@
+{
+  "task_id": "notepad_007",
+  "version": "1.0",
+  "category": "text_editor",
+  "app": "notepad",
+  "split": "dev",
+  "difficulty": "easy",
+  "title": "Write a shopping list",
+  "description": "Write a three-item shopping list in Notepad and save it to the Desktop.",
+  "natural_language_instruction": "Open Notepad and type a shopping list with three lines: 'milk', 'eggs', 'bread' (one item per line, in that order). Save it as 'shopping_list.txt' on the Desktop.",
+  "preconditions": {
+    "apps_required": [
+      "notepad.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_exists",
+      "path": "%USERPROFILE%\\Desktop\\shopping_list.txt"
+    },
+    {
+      "type": "file_content_regex",
+      "path": "%USERPROFILE%\\Desktop\\shopping_list.txt",
+      "pattern": "(?is)milk\\s*\\r?\\n\\s*eggs\\s*\\r?\\n\\s*bread"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "notepad.exe",
+      "weight": 0.2
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 20,
+  "timeout_seconds": 120,
+  "tags": [
+    "single_app",
+    "typing",
+    "beginner"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

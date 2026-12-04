@@ -1,7 +1,7 @@
 import subprocess
 import sys
 
-agents = ["noop", "random", "rule", "claude", "omniparser", "ufo"]
+agents = ["noop", "random", "rule", "scripted_focus_aware", "scripted_coordinate", "scripted_parser"]
 for agent in agents:
     print(f"==================================================")
     print(f"RUNNING EVALUATION FOR AGENT: {agent}")

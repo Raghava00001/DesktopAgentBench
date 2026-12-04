@@ -1,0 +1,51 @@
+{
+  "task_id": "paint_003",
+  "version": "1.0",
+  "category": "graphics",
+  "app": "paint",
+  "split": "dev",
+  "difficulty": "easy",
+  "title": "Save a new Paint image",
+  "description": "Save a new image from Paint to the Desktop.",
+  "natural_language_instruction": "Open Paint and save the new (blank or drawn-on) image as 'canvas.png' on the Desktop.",
+  "preconditions": {
+    "apps_required": [
+      "mspaint.exe"
+    ],
+    "files_required": [],
+    "file_seeds": {},
+    "registry_keys": []
+  },
+  "success_criteria": [
+    {
+      "type": "file_exists",
+      "path": "%USERPROFILE%\\Desktop\\canvas.png"
+    }
+  ],
+  "partial_credit_criteria": [
+    {
+      "type": "app_launched",
+      "process": "mspaint.exe",
+      "weight": 0.3
+    }
+  ],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
+  "max_steps": 20,
+  "timeout_seconds": 120,
+  "tags": [
+    "single_app",
+    "save_dialog",
+    "beginner"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2026-12-04",
+    "notes": ""
+  }
+}

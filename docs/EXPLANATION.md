@@ -115,11 +115,16 @@ The benchmark supports any agent subclassing the [AgentAdapter](file:///r:/Deskt
 1. [NoopAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/noop_agent.py): Waits 3 steps and signals completion. Provides a zero-baseline.
 2. [RandomAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/random_agent.py): Sends arbitrary mouse clicks, keystrokes, and wait inputs to establish a floor.
 3. [RuleAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/rule_agent.py): Executes hardcoded keystroke/mouse actions for specific tasks. Equipped with a focus recovery policy (clicking targets and pressing Alt to unlock foreground locks).
-> **Note (2026-12-04):** items 4–6 below are **scripted fixtures**, not integrations of the named products. They read the task and variant from the harness, pick success or failure from hard-coded tables, do not act on the desktop, and write success artifacts in `teardown()`. Use them only to check that the harness and metrics work. Results from them were withdrawn; see [V1_RESULTS_WITHDRAWN.md](V1_RESULTS_WITHDRAWN.md).
+> **Note:** items 4–6 below are **scripted fixtures** in `src/agents/fixtures/`. The harness passes them the task and variant through an explicit `set_fixture_context()` hook, which only fixture classes receive. They pick success or failure from hard-coded tables, do not act on the desktop, and write success artifacts in `teardown()`. Use them only to check that the harness and metrics work. In v1 they were registered under product names, and their results were withdrawn; see [V1_RESULTS_WITHDRAWN.md](V1_RESULTS_WITHDRAWN.md).
 
-4. [UFOAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/ufo_agent.py): Scripted fixture styled after a focus-aware UIA agent (predetermined outcomes).
-5. [ClaudeAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/claude_agent.py): Scripted fixture styled after a coordinate-only agent (predetermined outcomes; spawns `cmd.exe` under focus-steal to exercise LHDI).
-6. [OmniParserAgent](file:///r:/Desktop%20Agent%20Benchmark/src/agents/builtin/omniparser_agent.py): Scripted fixture styled after a screen-parser agent (predetermined outcomes).
+4. `scripted_focus_aware` (`src/agents/fixtures/scripted_focus_aware.py`): focus-aware interaction style (predetermined outcomes).
+5. `scripted_coordinate` (`src/agents/fixtures/scripted_coordinate.py`): coordinate-only style (predetermined outcomes; repeats a click under delay to exercise UAR, and spawns `cmd.exe` under focus-steal to exercise LHDI).
+6. `scripted_parser` (`src/agents/fixtures/scripted_parser.py`): screen-parser style (predetermined outcomes).
+
+Real agents, which send real input and call the Claude API (see the README):
+
+7. `claude_cua` (`src/agents/claude/computer_use.py`): screenshot-only, using the Claude computer-use toolset.
+8. `claude_a11y` (`src/agents/claude/a11y_agent.py`): works from the foreground window's UI Automation tree (`src/platform/a11y.py`) with element-level tools.
 
 ---
 
@@ -180,5 +185,5 @@ For a mapping of directories, see the project outline below:
 ## 6. How Results are Aggregated
 
 The results are dynamically aggregated by scanning the `results/` folder for `metrics.json` outputs:
-* **Aggregation Script**: [aggregate_results.py](file:///r:/Desktop%20Agent%20Benchmark/aggregate_results.py) scans, loads, and filters matching 30-task runs, computing overall performance matrices, chaos type breakdowns, and category breakdowns. It outputs a formatted publication-ready summary to `results/evaluation_report.md`.
+* **Aggregation Script**: [aggregate_results.py](file:///r:/Desktop%20Agent%20Benchmark/aggregate_results.py) scans, loads, and filters current (metrics v2) runs, computing overall performance matrices, chaos type breakdowns, and category breakdowns. It outputs a formatted publication-ready summary to `results/evaluation_report.md`.
 * **Release Package Script**: [scripts/generate_release_package.py](file:///r:/Desktop%20Agent%20Benchmark/scripts/generate_release_package.py) builds the final consolidated baseline release document at `results/release_v1.0_report.md`.

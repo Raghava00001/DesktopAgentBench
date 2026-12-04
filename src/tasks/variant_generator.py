@@ -124,6 +124,10 @@ class VariantGenerator:
 
         # 3. Combined profiles (moderate, severe, etc.)
         for combined in self._combined_profiles:
+            # The baseline is already a clean variant; a combined profile named
+            # "clean" would duplicate it and overwrite its run directory.
+            if combined.profile_name == "clean":
+                continue
             # Filter profile to only enable modules the task is compatible with
             filtered = self._filter_profile(combined, task)
             variants.append(TaskVariant(

@@ -69,6 +69,10 @@ class Preconditions(BaseModel):
     """Environment preconditions that must be met before task execution."""
     apps_required: list[str] = Field(default_factory=list)
     files_required: list[str] = Field(default_factory=list)
+    # Content to seed each required file with before every run (path -> text).
+    # Special values: "<dir>" creates a folder, "<image>" a small PNG/JPG/BMP.
+    # Required paths without a seed: no extension -> folder, else empty file.
+    file_seeds: dict[str, str] = Field(default_factory=dict)
     registry_keys: list[str] = Field(default_factory=list)
     env_setup_script: str | None = None
 

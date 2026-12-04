@@ -101,6 +101,20 @@ class Reporter:
 
         lines.append("")
 
+        # Task-clustered bootstrap CIs
+        ci_metrics = [m for m in self._iter_metrics(metrics) if m.ci is not None]
+        if ci_metrics:
+            lines.append("## 95% Confidence Intervals (task-clustered bootstrap)")
+            lines.append("")
+            lines.append("| Metric | Value | CI Lower | CI Upper | n |")
+            lines.append("|--------|-------|----------|----------|---|")
+            for m in ci_metrics:
+                lines.append(
+                    f"| {m.abbreviation} | {fmt_metric(m.value)} | {fmt_metric(m.ci[0])} | "
+                    f"{fmt_metric(m.ci[1])} | {m.n if m.n is not None else ''} |"
+                )
+            lines.append("")
+
         # Statistics (if available)
         stats_metrics = [m for m in self._iter_metrics(metrics) if m.stats]
         if stats_metrics:

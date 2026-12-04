@@ -9,9 +9,16 @@
   "description": "Compress the folder 'BenchTest' on the Desktop into a zip archive named 'BenchTest.zip'.",
   "natural_language_instruction": "Open File Explorer, navigate to the Desktop, and compress the folder 'BenchTest' into a zip file named 'BenchTest.zip' on the Desktop.",
   "preconditions": {
-    "apps_required": ["explorer.exe"],
-    "files_required": ["%USERPROFILE%\\Desktop\\BenchTest"],
-    "registry_keys": []
+    "apps_required": [
+      "explorer.exe"
+    ],
+    "files_required": [
+      "%USERPROFILE%\\Desktop\\BenchTest"
+    ],
+    "registry_keys": [],
+    "file_seeds": {
+      "%USERPROFILE%\\Desktop\\BenchTest": "<dir>"
+    }
   },
   "success_criteria": [
     {
@@ -20,11 +27,30 @@
     }
   ],
   "partial_credit_criteria": [
-    { "type": "app_launched", "process": "explorer.exe", "weight": 0.3 }
+    {
+      "type": "app_launched",
+      "process": "explorer.exe",
+      "weight": 0.3
+    }
   ],
-  "chaos_compatibility": ["popup", "focus_steal", "delay", "resize", "notification"],
+  "chaos_compatibility": [
+    "popup",
+    "focus_steal",
+    "delay",
+    "resize",
+    "notification"
+  ],
   "max_steps": 25,
   "timeout_seconds": 150,
-  "tags": ["single_app", "file_management", "compression", "intermediate"],
-  "metadata": { "author": "benchmark_team", "created": "2025-06-15", "notes": "Tests folder zipping/compression workflow." }
+  "tags": [
+    "single_app",
+    "file_management",
+    "compression",
+    "intermediate"
+  ],
+  "metadata": {
+    "author": "benchmark_team",
+    "created": "2025-06-15",
+    "notes": "Tests folder zipping/compression workflow."
+  }
 }
