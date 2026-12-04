@@ -172,6 +172,8 @@ $\mathrm{RS}_v$ is **undefined** when the matched clean TSR is 0: an agent that 
 $$\mathrm{RR}=\frac{\sum_{r}D(r)\,C(r)}{\sum_r D(r)},\qquad \text{undefined if } \textstyle\sum_r D(r)=0 .$$
 The denominator $n_D=\sum_r D(r)$ is always reported. Defining RR as 1 (or 0) when nothing was disrupted would let an agent score on recovery without ever being disrupted.
 
+RR does not by itself distinguish *recovering* from a disruption from being *unaffected* by it. We therefore also report a **recovery breakdown**. A disrupted success counts as "with overhead" if it used more meaningful steps than the median clean success on the same task, and "without overhead" otherwise. The split is a behavioural heuristic, and we validate it against hand-labelled traces before using it (`docs/EXPERIMENT_PLAN.md`, §6).
+
 ### 4.5 Unrecoverable Action Rate (UAR) and Human Assistance Rate (HAR)
 A run is **unrecoverable** if any of the following holds:
 
@@ -269,7 +271,8 @@ Both agents end a run when the model replies without a tool call (`done`), or wh
 ### 6.4 Protocol
 - 52 tasks × {clean, 7 isolated variants where compatible, moderate, severe} × $k$ repetitions ($k\ge 3$; $k=5$ preferred).
 - Chaos is **step-triggered** at step 1 (`--chaos-trigger step`), so every chaos run is exposed. A timed-mode replication is reported as a secondary analysis, with its exposure rate.
-- Seeds are fixed per repetition and logged.
+- Each run's chaos seed is derived from a session `base_seed` and the (task, variant, repetition) triple, and is logged in the run's metadata. Each session's `metrics.json` records an environment fingerprint: OS build, physical resolution and scaling, CPU, RAM, harness git commit, configuration hash and agent metadata.
+- The comparison of §7 and the hand-validation of every metric are pre-registered in `docs/EXPERIMENT_PLAN.md`.
 - Timed mode, where used: `first_injection_delay_range = (0.5, 3.0)` s.
 - Real agents run with `min_step_interval_seconds = 0`. Fixtures run with a pace matched to the median real-agent step time.
 - Confidence intervals are 95% task-clustered bootstrap intervals (§4.1). Agents are compared with paired Wilcoxon signed-rank tests over tasks, with Holm correction.

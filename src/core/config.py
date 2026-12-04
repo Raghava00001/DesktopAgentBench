@@ -218,6 +218,11 @@ class BenchmarkConfig(BaseModel):
     # Run-wide override of every variant's chaos trigger. None keeps each
     # profile's own randomization.trigger_mode. "step" is the recommended
     # protocol for v2 results: exposure no longer depends on agent speed.
+    # If set, every run's chaos seed is derived from (base_seed, task, variant,
+    # repetition) and logged, so chaos timing and choices are reproducible.
+    # Profiles with an explicit randomization.seed keep it.
+    base_seed: int | None = None
+
     chaos_trigger_mode: Literal["timed", "step"] | None = None
     chaos_trigger_steps: list[int] | None = None
 

@@ -63,6 +63,11 @@ class BenchmarkMetrics:
 
     per_task_results: dict[str, dict[str, Any]] = field(default_factory=dict)
 
+    # Diagnostic split of disrupted runs (see _recovery_breakdown) and the
+    # session's environment fingerprint (src/core/environment.py).
+    recovery_breakdown: dict[str, Any] = field(default_factory=dict)
+    environment: dict[str, Any] = field(default_factory=dict)
+
 
 class MetricCalculator:
     """Computes all 7 benchmark metrics from task results."""
@@ -109,6 +114,8 @@ class MetricCalculator:
 
         if self._n_boot > 0:
             self._attach_bootstrap_cis(metrics, results)
+
+        metrics.recovery_breakdown = self._recovery_breakdown(results)
 
         # Per-task breakdown
         for task_id in task_ids:
@@ -338,6 +345,48 @@ class MetricCalculator:
             value=round(value, 6),
             description="Efficiency: meaningful actions per second per unit complexity",
         )
+
+    # -------------------------------------------------------------------
+    # Recovery diagnostics
+    # -------------------------------------------------------------------
+
+    @staticmethod
+    def _recovery_breakdown(results: list[TaskResult]) -> dict[str, Any]:
+        """
+        Separate *recovering* from *being unaffected*.
+
+        RR counts every disrupted run that still succeeded. That includes runs
+        where the disruption made no difference to the agent. As a behavioural
+        proxy, a disrupted success counts as "with overhead" when it used more
+        meaningful steps than the median clean success on the same task: the
+        agent did extra work, consistent with noticing and handling the
+        disruption. Successes at or below the clean median count as "without
+        overhead": unaffected, or recovered at no step cost. This is a
+        heuristic; confirm it by labelling traces by hand.
+        """
+        import statistics as st
+
+        clean_steps: dict[str, list[int]] = {}
+        for r in results:
+            if r.variant == "clean" and r.all_criteria_met:
+                clean_steps.setdefault(r.task_id, []).append(r.meaningful_step_count)
+        clean_median = {t: st.median(v) for t, v in clean_steps.items()}
+
+        disrupted = [r for r in results if r.was_actually_disrupted]
+        succeeded = [r for r in disrupted if r.all_criteria_met]
+        comparable = [r for r in succeeded if r.task_id in clean_median]
+        overheads = [r.meaningful_step_count - clean_median[r.task_id] for r in comparable]
+        with_overhead = sum(1 for o in overheads if o > 0)
+        return {
+            "disrupted_runs": len(disrupted),
+            "disrupted_successes": len(succeeded),
+            "successes_with_clean_baseline": len(comparable),
+            "successes_with_step_overhead": with_overhead,
+            "successes_without_step_overhead": len(comparable) - with_overhead,
+            "median_step_overhead": float(st.median(overheads)) if overheads else math.nan,
+            "disrupted_failures": len(disrupted) - len(succeeded),
+            "disrupted_unrecoverable": sum(1 for r in disrupted if r.is_unrecoverable),
+        }
 
     # -------------------------------------------------------------------
     # Bootstrap confidence intervals

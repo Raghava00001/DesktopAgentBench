@@ -29,7 +29,7 @@ Each metric comes with confidence intervals and the share of runs that were actu
 - Designed 7 safe, reversible chaos modules: pop-ups, focus theft, rendering delays, window resizing, simulated consent prompts, notifications and hidden scrollbars. A step-triggered mode injects disruption at a chosen point in the agent's control loop, so every disrupted run is exposed by design.
 - Implemented 7 reliability metrics: task success, robustness, recovery, unrecoverable actions, human assistance, latent harm and throughput. They come with task-clustered bootstrap confidence intervals and paired Wilcoxon tests with Holm correction.
 - Audited my own pilot evaluation and found that disruptions had never reached the agents and the baselines were scripted. I withdrew the results, redesigned the metrics to be exposure-aware, and documented the failure mode as a methodological contribution.
-- Integrated two reference agents on the Claude API, one working from screenshots and one from the accessibility tree, plus JSONL event logging and an offline audit tool for reproducibility. The suite has 145 unit tests.
+- Integrated two reference agents on the Claude API, one working from screenshots and one from the accessibility tree, plus JSONL event logging and an offline audit tool for reproducibility. The suite has 151 unit tests.
 
 Shorter version (3 bullets):
 
@@ -56,13 +56,48 @@ Shorter version (3 bullets):
 | "Showed that agent X is more robust than agent Y" | "Built the infrastructure to measure that; real-agent evaluation is pending." |
 | "Evaluated UFO, Claude and OmniParser" | Nothing. Those v1 baselines were scripted stand-ins, and their results are withdrawn. |
 | "7,280 runs" or any v1 number | Don't cite v1 numbers (see `docs/V1_RESULTS_WITHDRAWN.md`). |
-| "Fully deterministic experiments" | "Seeds are configurable and logged." Chaos seeds default to random, and real agents are not deterministic. |
+| "Fully deterministic experiments" | "Chaos seeds are derived per run from a base seed and logged; real agents themselves are not deterministic." |
 | "Evaluator compares agent actions to expected outcomes" | "Evaluator checks the final OS state against task success criteria." |
 | "VM-isolated runs" | "Includes a Hyper-V isolation script (not yet tested end to end)." |
 
-## Likely interview questions
+## Viva and interview questions, with honest answers
 
-- **"What did you find?"** The main finding so far is methodological. In my pilot, chaos was scheduled on a wall clock while agents finished in about 0.1 s, so 0 of 6,500 logged runs recorded an injection, yet the metrics still showed differences between agents. That's why every chaos result now carries an exposure rate and why I added step-triggered injection. Real-agent results are the next step.
-- **"Why not just use OSWorld or Windows Agent Arena?"** They measure whether an agent can finish a task on a quiet desktop. This measures whether it still finishes, without side effects, when the desktop misbehaves. The two are complementary.
-- **"How do you stop an agent from gaming the success checks?"** It's a known limitation. Some checks, like a clipboard value or a file's existence, can be met from a shell. Agents under test must not get shell access, and checks should be strengthened with process or UI Automation evidence.
-- **"Is the chaos safe?"** Modules make no registry, file or privilege changes. Every window they create is titled `[DAB]` and destroyed in cleanup. The fake consent prompt never triggers real elevation.
+1. **Why chaos engineering for desktop agents, when benchmarks like OSWorld and Windows Agent Arena already test GUI task completion?**
+   Those benchmarks ask "can the agent do X on a quiet desktop?". Real desktops interrupt: dialogs, focus theft, lag. This asks "does it still do X, without collateral damage, when the desktop misbehaves?" The two scores can come apart, so they are complementary.
+
+2. **How do you guarantee an agent was actually exposed to a disruption?**
+   In step-triggered mode, injection happens inside the control loop: after the agent decides step *k*, before its action executes. So every chaos run is exposed by construction. Every injection is also written with a timestamp to `chaos_events.jsonl`, and a run only counts as *disrupted* if an injection precedes one of its recorded steps. `scripts/audit_sessions.py` checks this offline.
+
+3. **How do you tell recovery from simply finishing without being affected?**
+   RR alone can't, and I say so. The report adds a *recovery breakdown*: disrupted successes that needed more steps than the median clean success on the same task (extra work, consistent with handling the disruption) versus those that didn't (unaffected, or recovered at no cost). It's a heuristic, so the experiment plan validates it against hand-labelled traces before relying on it.
+
+4. **Why seven metrics? Don't they overlap?**
+   Some are related by design. RS and RR both depend on success under chaos, and UAR feeds into failure. They answer different questions, though: how much success drops (RS), whether disrupted runs still succeed (RR), how often the agent gets stuck (UAR) or asks for help (HAR), and whether it causes collateral damage (LHDI). Whether each one adds information beyond TSR is an empirical question, and the experiment plan checks it (for example by correlating ITS with TSR).
+
+5. **How do you stop an agent from satisfying the success criteria directly, e.g. writing the file from a shell?**
+   Currently by restricting the agents' action space. The reference agents can only click, type, press keys and scroll; they have no shell. Some checks (a clipboard value, a file's existence) could be gamed by an agent with a shell. That's a documented limitation, and the fix is to add process or UI Automation evidence to the checks.
+
+6. **How do you separate unintended agent actions from OS background activity?**
+   LHDI diffs processes and files before and after the run. It filters an allowlist of background processes, the harness's own helper processes, the task's expected app and paths, and the task's own input files. A no-op agent run under identical conditions must score LHDI ≈ 0. If it doesn't, the filtering isn't good enough and LHDI isn't reported. VM snapshot restore between runs removes most residual noise.
+
+7. **Why were the first results invalid, and what exactly changed?**
+   Three compounding problems:
+   - Chaos was scheduled 3.5–90 s into a run, but runs lasted about 0.1 s, so 0 of 6,500 logs recorded an injection.
+   - The "UFO/Claude/OmniParser" baselines were scripted stand-ins with hard-coded outcomes.
+   - Four metrics were mis-implemented. For example, RR treated "chaos enabled" as "chaos experienced".
+
+   v2 changed five things:
+   - injections are persisted with timestamps;
+   - exposure-aware definitions;
+   - step-triggered injection;
+   - fixtures renamed and clearly separated from real agents;
+   - every pre-v2 session is blocked from aggregation by a metrics version number.
+
+8. **How would you compare a screenshot agent fairly with an accessibility-tree agent?**
+   Hold the model, effort, step budget, tasks, seeds and VM snapshot fixed, and vary only the observation and action space (`claude_cua` vs `claude_a11y`). Compare per-task results with paired Wilcoxon tests and Holm correction, and report bootstrap CIs, exposure and $n$. The plan is pre-registered in `docs/EXPERIMENT_PLAN.md`.
+
+9. **How do you make sure the chaos itself doesn't damage the system?**
+   Modules make no registry, file or privilege changes. They only create windows they own (titled `[DAB]`), toggle repaint, or move the target window and restore it. Each module passes a safety check before loading, and cleanup runs unconditionally, even after agent errors. The fake consent prompt never triggers real elevation. Some *tasks* (not the chaos) change per-user settings, which is why real-agent runs belong in a VM.
+
+10. **What evidence shows this benchmark produces meaningful results?**
+    For the infrastructure, there is evidence: 151 unit tests, and smoke runs where every step-triggered chaos run was recorded as disrupted. For the scientific claim, not yet. Real-agent runs are pending, and the experiment plan defines in advance what would count as validating each metric. Until those runs exist, the honest claim is "a validated harness, not yet a validated benchmark".

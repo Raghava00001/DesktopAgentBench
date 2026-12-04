@@ -101,6 +101,21 @@ class Reporter:
 
         lines.append("")
 
+        # Recovery diagnostics
+        rb = metrics.recovery_breakdown
+        if rb and rb.get("disrupted_runs"):
+            lines.append("## Recovery Breakdown (diagnostic)")
+            lines.append("")
+            lines.append("Disrupted successes are split by whether they needed more steps than the "
+                         "median clean success on the same task: a heuristic for 'recovered' "
+                         "versus 'unaffected'.")
+            lines.append("")
+            lines.append("| Quantity | Value |")
+            lines.append("|---|---|")
+            for k, v in rb.items():
+                lines.append(f"| {k.replace('_', ' ')} | {fmt_metric(v, 2) if isinstance(v, float) else v} |")
+            lines.append("")
+
         # Task-clustered bootstrap CIs
         ci_metrics = [m for m in self._iter_metrics(metrics) if m.ci is not None]
         if ci_metrics:
@@ -143,6 +158,19 @@ class Reporter:
                 for v, val in sorted(m.per_variant.items()):
                     lines.append(f"| {v} | {val:.4f} |")
                 lines.append("")
+
+        # Environment fingerprint
+        env = metrics.environment
+        if env:
+            lines.append("## Environment")
+            lines.append("")
+            lines.append("| Field | Value |")
+            lines.append("|---|---|")
+            for k, v in env.items():
+                if k == "agent" and isinstance(v, dict):
+                    v = ", ".join(f"{a}={b}" for a, b in v.items())
+                lines.append(f"| {k} | {v} |")
+            lines.append("")
 
         # Per-task results
         if metrics.per_task_results:

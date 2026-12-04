@@ -152,6 +152,8 @@ class Orchestrator:
 
         # 6. Compute metrics
         metrics = self._metric_calc.compute_all(self._all_results)
+        from src.core.environment import capture_environment
+        metrics.environment = capture_environment(self._config, agent)
 
         # 7. Generate reports
         self._reporter.generate_json(metrics, run_session_id)
@@ -256,6 +258,23 @@ class Orchestrator:
                 except Exception:
                     pass
 
+    @staticmethod
+    def derive_seed(base_seed: int, task_id: str, variant: str, repetition: int) -> int:
+        """Stable per-run seed (independent of Python's hash randomisation)."""
+        import hashlib
+        key = f"{base_seed}|{task_id}|{variant}|{repetition}".encode()
+        return int.from_bytes(hashlib.sha256(key).digest()[:4], "big")
+
+    def _run_profile(self, ctx: RunContext) -> ChaosProfileConfig:
+        """Variant profile with the run-wide trigger override and derived seed applied."""
+        profile = self._apply_trigger_override(ctx.variant.chaos_profile)
+        base = self._config.base_seed
+        if base is not None and profile.randomization.seed is None:
+            profile = profile.model_copy(deep=True)
+            profile.randomization.seed = self.derive_seed(
+                base, ctx.task.task_id, ctx.variant.variant_name, ctx.repetition)
+        return profile
+
     def _apply_trigger_override(self, profile: ChaosProfileConfig) -> ChaosProfileConfig:
         """Apply the run-wide chaos trigger override (if any) to a variant profile."""
         mode = self._config.chaos_trigger_mode
@@ -307,8 +326,9 @@ class Orchestrator:
                     )
 
             # Configure chaos
+            run_profile = self._run_profile(ctx)
             self._chaos.configure(
-                profile=self._apply_trigger_override(variant.chaos_profile),
+                profile=run_profile,
                 target_hwnd=target_window.hwnd if target_window else None,
                 target_title=target_window.title if target_window else "",
                 target_process=task.app,
@@ -336,6 +356,9 @@ class Orchestrator:
                 "repetition": ctx.repetition,
                 "agent": agent.name(),
                 "chaos_profile": variant.chaos_profile.profile_name,
+                "chaos_seed": run_profile.randomization.seed,
+                "chaos_trigger_mode": run_profile.randomization.trigger_mode,
+                "chaos_trigger_steps": run_profile.randomization.trigger_steps,
             })
 
             self._chaos.start()

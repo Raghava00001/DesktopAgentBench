@@ -162,7 +162,7 @@ An audit of the retained run logs (`scripts/audit_sessions.py`) shows:
 4. Make the latent-harm process diff PID- and parent-aware. Name-based diffs miss a second `notepad.exe` and over-count renamed helpers.
 5. ✅ Helpers deduplicated into `src/agents/fixtures/_common.py`. Original item: Deduplicate the copy-pasted helpers in the three fixture adapters and replace the silent `except Exception: pass`.
 6. ✅ Root cause found and fixed: a combined profile named `clean` duplicated the clean baseline, and its runs overwrote the baseline's folders. Original item: `metrics.json` reports 1,400 runs per agent, but only 1,250 run folders exist. Find out whether run IDs collide (e.g. variants sharing a folder name) and fix it.
-7. Record the Windows build, hardware, seeds and config hash in every session's `metrics.json`. Make `aggregate_results.py` cite session IDs in the report.
+7. ✅ Done: `metrics.json` has an `environment` fingerprint, and per-run chaos seeds come from `base_seed` and are logged. *Remaining:* make `aggregate_results.py` cite session IDs. Original item: Record the Windows build, hardware, seeds and config hash in every session's `metrics.json`. Make `aggregate_results.py` cite session IDs in the report.
 8. Keep one paper source. Delete or archive `docs/paper_draft.md`, and build the PDF in CI (`pandoc docs/research_paper.md -o desktopagentbench.pdf --pdf-engine=xelatex`).
 9. Add a real figure (architecture diagram, plus an exposure/recovery chart once there are results) in place of the ASCII art.
 10. Verify every reference against arXiv or the publisher, especially items 8, 9 and 12 in the v2 paper.

@@ -31,7 +31,7 @@ DesktopAgentBench tests how reliably an AI agent operates desktop applications w
 | Chaos triggering | `--chaos-trigger step`: inject at chosen agent steps, so every chaos run is exposed (recommended) |
 | Evaluated real agents | none yet. The [leaderboard](LEADERBOARD.md) is empty until v2 results exist |
 
-See [docs/research_paper.md](docs/research_paper.md) for the design, the metric definitions and the exposure-validity audit, and [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for an accurate short description of the project and its status.
+See [docs/research_paper.md](docs/research_paper.md) for the design, the metric definitions and the exposure-validity audit, [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for an accurate short description of the project and its status, and [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md) for the pre-registered real-agent experiment and metric-validation checks.
 
 
 ## Key Features
