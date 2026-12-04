@@ -127,7 +127,7 @@ See [docs/METRICS.md](docs/METRICS.md) for formulas and computation details.
 │   └── platform/               # Win32 utilities
 ├── tasks/                      # Task corpus (52 tasks, JSON)
 │   ├── dev/                    # Public development split
-│   └── held_out/               # Private held-out split
+│   └── held_out/               # (planned) private held-out split, not built yet
 ├── scripts/                    # Experiment scripts
 ├── results/                    # Benchmark outputs
 └── docs/                       # Documentation
@@ -160,7 +160,7 @@ src/
 ├── tasks/                  # Task loader and schemas
 │   ├── schema.py           # Task criteria, preconditions, and metadata types
 │   ├── loader.py           # Scrapes tasks/ folders and verifies structures
-│   ├── split_manager.py    # Segment public dev set vs private held-out set
+│   ├── split_manager.py    # Dev / held-out filtering (no held-out tasks exist yet)
 │   └── variant_generator.py# Expands clean configs to combined chaos runs
 ├── agents/                 # Agent interfaces and baseline adapters
 │   ├── adapter.py          # Abstract AgentAdapter interface

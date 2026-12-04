@@ -154,9 +154,11 @@ class ProcessManager:
 
     def capture_state(self) -> dict[str, Any]:
         """Capture process names and monitored file paths for side-effect diffing."""
+        files, stats = self._capture_files_with_stats()
         return {
             "processes": self._capture_processes(),
-            "files": self._capture_files(),
+            "files": files,
+            "file_stats": stats,  # path -> [size, mtime_ns] (files only)
         }
 
     @staticmethod
@@ -174,6 +176,20 @@ class ProcessManager:
             return sorted(set(processes))
         except Exception:
             return []
+
+    @classmethod
+    def _capture_files_with_stats(cls) -> tuple[list[str], dict[str, list[int]]]:
+        """Monitored paths plus [size, mtime_ns] for each regular file."""
+        files = cls._capture_files()
+        stats: dict[str, list[int]] = {}
+        for f in files:
+            try:
+                st = Path(f).stat()
+            except OSError:
+                continue
+            if not Path(f).is_dir():
+                stats[f] = [int(st.st_size), int(st.st_mtime_ns)]
+        return files, stats
 
     @classmethod
     def _capture_files(cls) -> list[str]:

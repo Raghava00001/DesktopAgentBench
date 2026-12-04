@@ -29,7 +29,7 @@ Each metric comes with confidence intervals and the share of runs that were actu
 - Designed 7 safe, reversible chaos modules: pop-ups, focus theft, rendering delays, window resizing, simulated consent prompts, notifications and hidden scrollbars. A step-triggered mode injects disruption at a chosen point in the agent's control loop, so every disrupted run is exposed by design.
 - Implemented 7 reliability metrics: task success, robustness, recovery, unrecoverable actions, human assistance, latent harm and throughput. They come with task-clustered bootstrap confidence intervals and paired Wilcoxon tests with Holm correction.
 - Audited my own pilot evaluation and found that disruptions had never reached the agents and the baselines were scripted. I withdrew the results, redesigned the metrics to be exposure-aware, and documented the failure mode as a methodological contribution.
-- Integrated two reference agents on the Claude API, one working from screenshots and one from the accessibility tree, plus JSONL event logging and an offline audit tool for reproducibility. The suite has 151 unit tests.
+- Integrated two reference agents on the Claude API, one working from screenshots and one from the accessibility tree, plus JSONL event logging and an offline audit tool for reproducibility. The suite has 165 unit tests.
 
 Shorter version (3 bullets):
 
@@ -100,4 +100,26 @@ Shorter version (3 bullets):
    Modules make no registry, file or privilege changes. They only create windows they own (titled `[DAB]`), toggle repaint, or move the target window and restore it. Each module passes a safety check before loading, and cleanup runs unconditionally, even after agent errors. The fake consent prompt never triggers real elevation. Some *tasks* (not the chaos) change per-user settings, which is why real-agent runs belong in a VM.
 
 10. **What evidence shows this benchmark produces meaningful results?**
-    For the infrastructure, there is evidence: 151 unit tests, and smoke runs where every step-triggered chaos run was recorded as disrupted. For the scientific claim, not yet. Real-agent runs are pending, and the experiment plan defines in advance what would count as validating each metric. Until those runs exist, the honest claim is "a validated harness, not yet a validated benchmark".
+    For the infrastructure, there is evidence: 165 unit tests, and smoke runs where every step-triggered chaos run was recorded as disrupted. For the scientific claim, not yet. Real-agent runs are pending, and the experiment plan defines in advance what would count as validating each metric. Until those runs exist, the honest claim is "a validated harness, not yet a validated benchmark".
+
+11. **Why build a separate benchmark instead of extending OSWorld or Windows Agent Arena?**
+    Their harnesses assume a quiet VM and check the final state; neither injects disruption *during* the run or records when it happened. Disruption has to sit inside the agent loop (step-triggered injection), and every metric must be conditioned on exposure, so the core had to be built around that. The task format and agent interface are deliberately close to theirs, so porting tasks or agents either way is straightforward. Porting chaos modules into Windows Agent Arena would be a good follow-up.
+
+12. **How did you decide the seven chaos modules are realistic?**
+    They are the interruptions a Windows user meets daily: dialogs, focus theft, lag, moved windows, consent prompts, toasts, missing scrollbars. Each one stays reversible, so the benchmark can't harm the machine. That is a design argument, not evidence. Whether they *predict* real-world failures is untested, and network loss, application crashes and misleading pop-up content are not covered yet (paper §9).
+
+13. **Why this many tasks? Do they represent real workflows?**
+    52 is a minimum, not a target. Each task needs a reliable, automatic success check from OS state, and that limits which tasks can be written quickly. The corpus mixes easy single-step tasks with multi-step and multi-app workflows (18 easy, 26 medium, 8 hard). It is weakest on long-horizon work and on applications like Office, so per-category claims for small categories aren't supported.
+
+14. **What happens if an agent crashes or hangs halfway?**
+    Each step is wrapped. An exception is logged as an `error` step, and three in a row is classed as unrecoverable (`error_streak`). The step budget and task timeout bound every run. Chaos cleanup and the `[DAB]` window sweep run in teardown whatever happened, and the next run starts from re-seeded inputs. If the *harness* itself crashes, the next session sweeps leftover chaos windows first. A VM checkpoint restore is the full answer.
+
+15. **How do you stop agents overfitting the public tasks?**
+    Not yet, and I say so: all 52 tasks are public and the held-out split is only planned (paper §3.2). Until it exists, results should be read as dev-set results.
+
+16. **What is the biggest limitation compared with existing frameworks?**
+    No real-agent results yet, and a much smaller corpus than OSWorld or Windows Agent Arena. Its contribution is the exposure-aware chaos methodology, not coverage.
+
+## Note on outdated reviews
+
+Some automated reviews describe the repository as having 30 tasks, six baselines including "UFO", "Claude" and "OmniParser", 7,280 runs, and a best TSR of 0.6464. That describes the **withdrawn v1** state, probably from a cached copy. The numbers are withdrawn, and the named baselines were scripted stand-ins (`docs/V1_RESULTS_WITHDRAWN.md`). Don't repeat them when presenting the project.

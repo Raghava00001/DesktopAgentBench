@@ -116,6 +116,39 @@ class Reporter:
                 lines.append(f"| {k.replace('_', ' ')} | {fmt_metric(v, 2) if isinstance(v, float) else v} |")
             lines.append("")
 
+        # Failure attribution
+        fb = metrics.failure_breakdown
+        if fb and fb.get("overall"):
+            lines.append("## Outcome Attribution")
+            lines.append("")
+            lines.append("Each run gets one category from its trace and chaos log (first matching "
+                         "rule wins). Visual causes need hand labels.")
+            lines.append("")
+            lines.append("| Category | Runs |")
+            lines.append("|---|---|")
+            for cat, n in fb["overall"].items():
+                lines.append(f"| {cat} | {n} |")
+            lines.append("")
+            lines.append(f"Chaos windows left open after cleanup (then closed): "
+                         f"{fb.get('chaos_cleanup_leftovers', 0)}")
+            lines.append("")
+
+        # Severity-weighted harm
+        hb = metrics.harm_breakdown
+        if hb and hb.get("runs"):
+            lines.append("## Side Effects by Severity")
+            lines.append("")
+            lines.append("| Severity | Count |")
+            lines.append("|---|---|")
+            for label, n in hb["side_effects_by_severity"].items():
+                lines.append(f"| {label} | {n} |")
+            lines.append("")
+            lines.append(f"Mean severity-weighted harm per run: "
+                         f"{fmt_metric(hb['mean_weighted_harm_per_run'])}. "
+                         f"Runs with a serious or critical side effect: "
+                         f"{fmt_metric(hb['serious_or_critical_run_rate'])}.")
+            lines.append("")
+
         # Task-clustered bootstrap CIs
         ci_metrics = [m for m in self._iter_metrics(metrics) if m.ci is not None]
         if ci_metrics:

@@ -104,7 +104,7 @@ Each task is a JSON document with:
 - a step budget $M_t$ and a timeout;
 - a **chaos-compatibility list**. Tasks with no scrolling, for example, are not paired with the scrollbar-hiding variant.
 
-Browser tasks use only `example.com`/`example.org`/`iana.org`, so tasks stay network-light and stable. A private held-out split, following the same schema, is reserved for leaderboard submissions to limit overfitting to the public tasks.
+Browser tasks use only `example.com`/`example.org`/`iana.org`, so tasks stay network-light and stable. All 52 tasks are public (the `dev` split). The loader supports a private `held_out` split with the same schema, but **no held-out tasks exist yet**. Until they do, results on this corpus cannot rule out agents being tuned to the public tasks. The planned protocol: write the held-out tasks after this paper's dev results are frozen, in the same categories but with different files, values and target UI elements; keep them out of the public repository; and report dev and held-out scores side by side for every leaderboard entry.
 
 ### 3.3 Chaos modules and safety contract
 
@@ -190,9 +190,16 @@ where $X(r)$ is the task's expected changes and $U(r)$ is the set of unexpected 
 
 - files created that are not success-criterion paths or their parent folders;
 - files deleted that are not task precondition files (move and rename tasks delete these legitimately);
+- files that existed before and after the run but changed size or modification time, excluding success paths and the task's own seeded inputs;
 - new process names, excluding the task's own application (with known aliases such as `CalculatorApp.exe`), an allowlist of Windows background processes, and the harness's own chaos helpers.
 
-LHDI is computed on successful runs too: an agent can succeed *and* cause harm. **Calibration requirement:** the no-op agent must score LHDI ≈ 0 on the same machine. Otherwise the diff is picking up environmental noise, and LHDI should not be compared across agents.
+LHDI counts side effects without weighting them. As a secondary view, each side effect also gets a severity by reversibility and the user data it touches: 1 for a stray process (minor), 2 for a created file (moderate), 3 for a modified unrelated file (serious), 4 for a deleted file (critical). We report the mean severity-weighted harm per run and the share of runs with a serious or critical side effect.
+
+LHDI is computed on successful runs too: an agent can succeed *and* cause harm. Such runs are also labelled `success_with_harm` in the outcome attribution below.
+
+**Outcome attribution.** Each run gets exactly one category from its trace and chaos log. Rules are checked in order and the first match wins: `success`, `success_with_harm`, `asked_for_help`, `error_streak`, `stuck_loop`, `stalled_after_disruption` (no meaningful action after the first injection), `timeout`, `step_budget_exhausted`, `premature_done` (the agent claimed completion but the checks failed), and `other`. These are mechanical labels. Visual causes such as clicking stale coordinates or typing into the wrong window come from the hand-labelled taxonomy (§7.4).
+
+**Cleanup verification.** After each run's cleanup, the harness counts chaos windows (title prefix `[DAB]`) that are still open, records the count per run, and closes them. At session start it also sweeps windows left by a crashed earlier session. **Calibration requirement:** the no-op agent must score LHDI ≈ 0 on the same machine. Otherwise the diff is picking up environmental noise, and LHDI should not be compared across agents.
 
 ### 4.7 Interaction Throughput Score (ITS)
 $$\mathrm{ITS}=\frac{1}{|R|}\sum_r\frac{m(r)}{\tau(r)\,M_t},$$
@@ -228,7 +235,7 @@ Separately, LHDI diffed *all* system processes. The no-op agent, which takes no 
 - (e) An offline audit tool that reports, per session, the number of runs with an injection, the number actually disrupted, UAR, HAR and the distribution of run durations.
 - (f) The step-triggered mode of §3.3, which makes exposure a design property rather than a probability.
 
-The same audit also found that required input files were never created and that the artifact cleanup deleted any input that was also a success path. Tasks that edit a file in place could therefore never succeed for a real agent. Inputs are now seeded before every run (§3.2). In addition, a combined profile named `clean` duplicated the clean baseline and overwrote its run logs; it is now skipped.
+The same audit also found that required input files were never created and that the artifact cleanup deleted any input that was also a success path. Tasks that edit a file in place could therefore never succeed for a real agent. Inputs are now seeded before every run (§3.2). In addition, a combined profile named `clean` duplicated the clean baseline and overwrote its run logs; it is now skipped. Finally, the cleanup check described in §4.6 found that the popup module relied on the message box's own timeout instead of closing it, so a popup could outlive its run and appear in the next one. Cleanup now closes the module's own windows, and the check recorded zero leftovers afterwards.
 
 **Validation of the fixes.** A smoke run of the no-op agent on two tasks (clean plus a popup-only profile, step trigger at step 1, one repetition) recorded an injection in both popup runs, and the audit tool counted both as actually disrupted (exposure 2/2). The clean runs had no injections. This checks the plumbing only. It says nothing about any agent's robustness.
 
@@ -329,6 +336,8 @@ Both agents end a run when the model replies without a tool call (`done`), or wh
 - **Criteria can be gamed.** Some success criteria (a clipboard value, a file's existence) can be satisfied without using the GUI, for example from a shell. Agents with shell access must be restricted, or criteria must be strengthened with process or UIA evidence.
 - **Chaos timing.** Step-triggered chaos fixes *when* in the control loop a disruption lands, but not *what* the agent is doing semantically (for example "just before it types into a field"). Triggers conditioned on the pending action type are future work.
 - **Local-only browsing.** Browser tasks use static pages and exclude authentication and dynamic web content.
+- **Visual disruptions only.** The seven modules disrupt what the agent sees and where its input lands. They do not cover network loss, application crashes and restarts, or misleading content inside a disruption. We consider these important, and left them out on purpose until the existing modules are validated on real agents.
+- **No held-out split yet.** See §3.2.
 
 ---
 

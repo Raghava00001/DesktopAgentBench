@@ -107,6 +107,8 @@ class Orchestrator:
         logger.info(f"Agent: {agent.name()} v{agent.version()}")
 
         # 5. Execute
+        from src.chaos.watchdog import sweep_chaos_windows
+        sweep_chaos_windows(" from a previous session")
         self._all_results = []
         global_start = time.time()
         global_deadline = global_start + (self._config.global_timeout_minutes * 60)
@@ -420,6 +422,8 @@ class Orchestrator:
             # --- Teardown ---
             self._chaos.stop()
             self._chaos.cleanup()
+            from src.chaos.watchdog import sweep_chaos_windows
+            cleanup_leftovers = sweep_chaos_windows(f" after {ctx.run_id}")
 
             # Persist every chaos event (with its original timestamp) so that
             # chaos_events.jsonl and metadata.total_chaos_events are accurate
@@ -455,6 +459,7 @@ class Orchestrator:
                 pre_state=pre_state,
                 post_state=post_state,
             )
+            result.chaos_cleanup_leftovers = cleanup_leftovers
 
             return result
 

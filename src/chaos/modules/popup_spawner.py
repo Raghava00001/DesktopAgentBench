@@ -161,11 +161,34 @@ class PopupSpawner(ChaosModule):
         )
 
     def cleanup(self) -> None:
-        """Dismiss any remaining popups."""
+        """Close this process's remaining [DAB] popups, then wait for their threads.
+
+        Relying on MessageBoxTimeout alone let a popup outlive its run and
+        appear in the next one (caught by the harness's cleanup watchdog).
+        """
         with self._lock:
-            self._active_threads = [t for t in self._active_threads if t.is_alive()]
-            # Active MessageBoxes will be auto-dismissed by timeout
+            threads = [t for t in self._active_threads if t.is_alive()]
             self._active_threads.clear()
+        if not threads:
+            return
+        try:
+            import os
+
+            import win32gui
+            import win32process
+
+            from src.chaos.watchdog import WM_CLOSE, find_chaos_windows
+            me = os.getpid()
+            for hwnd, _title in find_chaos_windows():
+                try:
+                    if win32process.GetWindowThreadProcessId(hwnd)[1] == me:
+                        win32gui.PostMessage(hwnd, WM_CLOSE, 0, 0)
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.debug(f"Popup cleanup could not close windows: {e}")
+        for t in threads:
+            t.join(timeout=1.0)
 
     def is_safe(self) -> bool:
         """PopupSpawner is safe — only creates transient MessageBox windows."""
