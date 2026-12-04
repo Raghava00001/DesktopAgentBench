@@ -2,9 +2,21 @@
 
 [![CI](https://github.com/Raghava00001/DesktopAgentBench/actions/workflows/ci.yml/badge.svg)](https://github.com/Raghava00001/DesktopAgentBench/actions/workflows/ci.yml)
 
-**A Windows-only, agent-agnostic reliability benchmark for desktop agents with safe chaos injection.**
+**An AI agent reliability and robustness benchmarking framework for Windows desktop agents.**
 
-DesktopAgentBench evaluates the production readiness of desktop automation agents by testing them under realistic but safe adversarial conditions. It doesn't build an agent — it stress-tests yours.
+DesktopAgentBench tests how reliably an AI agent operates desktop applications when the environment stops cooperating. While an agent works on a task, the harness injects safe, reversible disruptions: unexpected pop-ups, focus theft, frozen rendering, window resizing, fake consent prompts, toast notifications and hidden scrollbars. It then scores the run from real operating-system state: files, clipboard, registry and processes. It does not build an agent; it stress-tests yours through a common adapter interface.
+
+> **Project status: infrastructure complete, real-agent results pending.** The framework, the 52-task corpus, the metrics and two reference Claude agents are implemented and unit-tested. No real agent has yet been evaluated under the v2 protocol, so this repository makes **no claim** that any agent is more robust than another. It provides the infrastructure to answer that question.
+
+### Architecture at a glance
+
+| Component | Where | Purpose |
+|---|---|---|
+| Agent adapter | `src/agents/adapter.py` | One interface (`setup`, `decide`, `execute_action`, `teardown`) for any desktop agent, with an optional accessibility tree. |
+| Chaos engine | `src/chaos/` | Seven disruption modules, each owning its windows and cleaning up after itself. Timed mode, or step-triggered mode that hits every chaos run at a known point in the agent's loop. |
+| Evaluator | `src/core/evaluator.py` | Checks success criteria against live OS state, not against the agent's own claims. Detects stuck loops, help requests and unintended side effects. |
+| Metrics engine | `src/metrics/` | Task success, robustness, recovery, unrecoverable-action rate, human-assistance rate, latent harm and throughput. 95% confidence intervals resample tasks; agents are compared with paired tests. |
+| Experiment logger and audit | `src/core/recorder.py`, `scripts/audit_sessions.py` | JSONL logs of every step and injection, with screenshots, plus an offline audit that checks whether chaos actually reached each run. |
 
 > ⚠️ **The v1.0 evaluation results are withdrawn.** The "UFO", "Claude" and "OmniParser" baselines were scripted stand-ins with hard-coded outcomes, not the real systems. In addition, no chaos event reached any v1 run, and four metrics were mis-implemented. Do not cite the v1 numbers (including "7,280 runs" and "UFO TSR 0.6464"). Details: [docs/V1_RESULTS_WITHDRAWN.md](docs/V1_RESULTS_WITHDRAWN.md).
 
@@ -19,7 +31,7 @@ DesktopAgentBench evaluates the production readiness of desktop automation agent
 | Chaos triggering | `--chaos-trigger step`: inject at chosen agent steps, so every chaos run is exposed (recommended) |
 | Evaluated real agents | none yet. The [leaderboard](LEADERBOARD.md) is empty until v2 results exist |
 
-See [docs/research_paper.md](docs/research_paper.md) for the design, the metric definitions and the exposure-validity audit.
+See [docs/research_paper.md](docs/research_paper.md) for the design, the metric definitions and the exposure-validity audit, and [docs/PROJECT_SUMMARY.md](docs/PROJECT_SUMMARY.md) for an accurate short description of the project and its status.
 
 
 ## Key Features
