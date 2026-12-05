@@ -76,8 +76,8 @@ class Reporter:
         report_path.parent.mkdir(parents=True, exist_ok=True)
 
         lines: list[str] = []
-        lines.append(f"# DesktopAgentBench Report")
-        lines.append(f"")
+        lines.append("# DesktopAgentBench Report")
+        lines.append("")
         lines.append(f"**Agent:** {metrics.agent_name}")
         lines.append(f"**Run ID:** {run_id}")
         lines.append(f"**Generated:** {time.strftime('%Y-%m-%d %H:%M:%S')}")

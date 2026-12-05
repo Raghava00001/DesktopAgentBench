@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-import pytest
 
 from src.core.evaluator import (
     Evaluator,
     TaskResult,
-    SideEffect,
     _detect_disruption,
     _detect_recovery,
     _detect_unrecoverable,
     _detect_human_assistance,
     _count_meaningful_steps,
     _detect_side_effects,
-    _expand_env_vars,
 )
 from src.core.recorder import RecordedStep, ChaosEventRecord
 from src.tasks.schema import Task, SuccessCriterion

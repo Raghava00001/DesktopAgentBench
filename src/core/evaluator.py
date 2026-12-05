@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from src.core.recorder import RecordedStep, ChaosEventRecord
-from src.tasks.schema import Task, SuccessCriterion, PartialCreditCriterion
+from src.core.recorder import RecordedStep
+from src.tasks.schema import Task, SuccessCriterion
 
 
 @dataclass

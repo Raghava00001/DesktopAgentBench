@@ -216,9 +216,6 @@ def list_agents() -> None:
 def report(results_dir: str) -> None:
     """Regenerate reports from existing results."""
     import json
-    from dataclasses import asdict
-    from src.metrics.calculator import BenchmarkMetrics, MetricResult
-    from src.metrics.statistics import StatsSummary
 
     results_path = Path(results_dir)
     if not results_path.exists():

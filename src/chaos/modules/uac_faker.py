@@ -11,7 +11,6 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes
 import logging
-import random
 import threading
 import time
 from typing import Any

@@ -9,7 +9,6 @@ and generates a publication-ready report with markdown tables.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 

@@ -8,7 +8,6 @@ hashing so splits are stable across runs.
 from __future__ import annotations
 
 import hashlib
-from typing import Sequence
 
 from src.tasks.schema import Task
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
 
 # pyrefly: ignore [missing-import]
 from src.platform.win32_utils import (
@@ -21,8 +20,6 @@ from src.platform.win32_utils import (
     is_window_visible,
     is_window_valid,
     set_foreground_window,
-    get_foreground_window,
-    get_screen_resolution,
 )
 
 logger = logging.getLogger(__name__)

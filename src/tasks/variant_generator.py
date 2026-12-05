@@ -7,11 +7,10 @@ isolated single-module variants and combined profile variants.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-from src.core.config import ChaosProfileConfig, ChaosModuleName, load_chaos_profile
+from src.core.config import ChaosProfileConfig, ChaosModuleName
 from src.tasks.schema import Task, ChaosType
 
 

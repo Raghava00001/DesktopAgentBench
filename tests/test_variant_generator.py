@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
 
 from src.core.config import ChaosProfileConfig, ChaosModuleName
 from src.tasks.schema import Task, SuccessCriterion, ChaosType
 from src.tasks.variant_generator import (
     VariantGenerator,
-    TaskVariant,
     _make_clean_profile,
     _make_isolated_profile,
 )

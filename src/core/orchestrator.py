@@ -13,11 +13,10 @@ import os
 import shutil
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-from src.core.config import BenchmarkConfig, load_chaos_profiles_from_dir, ChaosProfileConfig
+from src.core.config import BenchmarkConfig, ChaosProfileConfig
 from src.core.evaluator import Evaluator, TaskResult
 from src.core.recorder import Recorder
 from src.tasks.schema import Task

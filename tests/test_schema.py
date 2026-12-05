@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-import tempfile
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from src.tasks.schema import Task, SuccessCriterion, Difficulty, ChaosType
+from src.tasks.schema import Task, SuccessCriterion, Difficulty
 
 
 class TestTaskSchema:
