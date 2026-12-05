@@ -66,11 +66,32 @@ def _memory_gb() -> float | None:
     return round(psutil.virtual_memory().total / 2**30, 1)
 
 
+def _profile_contents(config: Any) -> dict[str, Any]:
+    """Parsed contents of the clean profile and every configured chaos profile."""
+    import yaml
+    from pathlib import Path
+
+    prof_dir = getattr(config, "chaos_profiles_dir", None)
+    if prof_dir is None:
+        return {}
+    names = ["clean", *(getattr(config, "chaos_profiles", None) or [])]
+    out: dict[str, Any] = {}
+    for name in dict.fromkeys(names):
+        path = Path(prof_dir) / f"{name}.yaml"
+        if path.is_file():
+            out[name] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return out
+
+
 def config_hash(config: Any) -> str | None:
     """Stable SHA-256 (first 16 hex chars) of the benchmark configuration."""
     data = config.model_dump(mode="json") if hasattr(config, "model_dump") else dict(config)
     for k in ("tasks_dir", "results_dir", "chaos_profiles_dir"):  # machine-specific paths
         data.pop(k, None)
+    # The profile *names* are in the config, but their settings live in YAML files.
+    # Hash the parsed contents too, so two sessions with differently configured
+    # profiles of the same name do not share a hash.
+    data["_chaos_profile_contents"] = _profile_contents(config)
     blob = json.dumps(data, sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:16]
 

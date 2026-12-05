@@ -28,6 +28,20 @@ def test_config_hash_ignores_paths_but_tracks_settings():
     assert config_hash(a) != config_hash(c)
 
 
+def test_config_hash_tracks_chaos_profile_contents(tmp_path):
+    def cfg(first_delay):
+        d = tmp_path / str(first_delay)
+        d.mkdir()
+        (d / "clean.yaml").write_text("profile_name: clean\n", encoding="utf-8")
+        (d / "popup_only.yaml").write_text(
+            "profile_name: popup_only\nrandomization:\n"
+            f"  first_injection_delay_range: [{first_delay}, 3]\n",
+            encoding="utf-8")
+        return BenchmarkConfig(chaos_profiles=["popup_only"], chaos_profiles_dir=d)
+
+    assert config_hash(cfg(0.5)) != config_hash(cfg(15))
+
+
 def test_derived_seed_is_stable_and_distinct():
     s1 = Orchestrator.derive_seed(7, "calc_001", "popup", 0)
     assert s1 == Orchestrator.derive_seed(7, "calc_001", "popup", 0)
