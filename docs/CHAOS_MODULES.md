@@ -93,3 +93,20 @@ my_module:
 ```
 
 The `frequency_range` controls how often (in seconds) the module fires. The scheduler adds random jitter.
+
+## Trigger Modes and Exposure
+
+Each profile's `randomization` block chooses *when* modules fire. `--chaos-trigger` on the command line, or `chaos_trigger_mode` in the run config, overrides it for every variant.
+
+| Mode | How it fires | Exposure |
+|---|---|---|
+| `timed` (default) | Background timers. The first injection comes after `first_injection_delay_range` (default 0.5–3 s), later ones every `frequency_range` seconds ± jitter. | Probabilistic: a run that finishes before the first injection is never disrupted. |
+| `step` (recommended) | No timers. Every enabled module injects once when the agent reaches each index in `trigger_steps` (default `[1]`): after the agent decides, before its action runs, followed by a `step_settle_seconds` pause (default 0.3 s). | Guaranteed for every run that reaches the trigger step. |
+
+`base_seed` in the run config derives a per-run seed from (task, variant, repetition) and logs it in each run's `metadata.json`.
+
+`scripts/exposure_experiment.py` measures exposure under each mode. The results are in the paper, §6 (Table 1).
+
+## Cleanup Verification
+
+Every window a module creates is titled with the `[DAB]` prefix. After each run's `cleanup()`, the orchestrator counts `[DAB]` windows that are still open (`chaos_cleanup_leftovers`, reported in `report.md`), and closes them. It also sweeps leftovers from a crashed earlier session at startup (`src/chaos/watchdog.py`). A non-zero count means a module's cleanup is incomplete and should be fixed. This check found, and led to fixing, popups that outlived their run.

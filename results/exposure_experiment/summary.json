@@ -1,0 +1,116 @@
+{
+  "tasks": [
+    "calc_001",
+    "calc_002",
+    "calc_003",
+    "calc_004",
+    "calc_005",
+    "calc_006",
+    "calc_007",
+    "calc_008"
+  ],
+  "reps": 5,
+  "seed": 2026,
+  "agent": "noop",
+  "chaos_module": "popup_spawner",
+  "conditions": {
+    "v1_timed": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "median_seconds": 2.11
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "median_seconds": 2.12
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        15.0,
+        45.0
+      ],
+      "min_step_interval_seconds": 1.0,
+      "session": "session_20261205_024611_5dcf06",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_unpaced": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "median_seconds": 0.58
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "median_seconds": 0.59
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 0.0,
+      "session": "session_20261205_024955_1700c0",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_paced": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "median_seconds": 2.07
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 21,
+        "disrupted": 21,
+        "exposure": 0.525,
+        "median_seconds": 2.09
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 1.0,
+      "session": "session_20261205_104300_8124c7",
+      "wall_seconds": 207.2
+    },
+    "step": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "median_seconds": 0.39
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 40,
+        "disrupted": 40,
+        "exposure": 1.0,
+        "median_seconds": 0.73
+      },
+      "trigger": "step",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 0.0,
+      "session": "session_20261205_104627_bf7f1b",
+      "wall_seconds": 92.4
+    }
+  }
+}

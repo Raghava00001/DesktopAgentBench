@@ -42,8 +42,8 @@ def load_task_categories(tasks_dir: Path) -> dict[str, str]:
             print(f"Warning: Failed to load task definition {path}: {e}")
     return mapping
 
-def find_latest_sessions(results_dir: Path) -> dict[str, Path]:
-    """Find the latest session directory for each agent that has total_tasks == 30."""
+def find_latest_sessions(results_dir: Path, expected_tasks: int) -> dict[str, Path]:
+    """Latest current (metrics v2) session per agent that covers the full corpus."""
     agent_sessions: dict[str, tuple[float, Path]] = {}
     
     if not results_dir.exists():
@@ -71,8 +71,8 @@ def find_latest_sessions(results_dir: Path) -> dict[str, Path]:
                     continue
                     
                 total_tasks = data.get("total_tasks", 0)
-                if total_tasks != 30:
-                    print(f"REPORT: Incomplete session {p.name} for agent '{agent}' has {total_tasks} tasks (expected 30). Skipping.")
+                if total_tasks != expected_tasks:
+                    print(f"REPORT: Incomplete session {p.name} for agent '{agent}' has {total_tasks} tasks (expected {expected_tasks}). Skipping.")
                     continue
                     
                 mtime = metrics_path.stat().st_mtime
@@ -92,11 +92,11 @@ def main():
     print(f"Loaded {len(task_categories)} task category mappings.")
     
     # Find latest sessions per agent
-    sessions = find_latest_sessions(results_dir)
+    sessions = find_latest_sessions(results_dir, expected_tasks=len(task_categories))
     print(f"Discovered latest sessions: {list(sessions.keys())}")
     
     if not sessions:
-        print("ERROR: No current (metrics v2) 30-task sessions found. v1 sessions are withdrawn; "
+        print("ERROR: No current (metrics v2) full-corpus sessions found. v1 sessions are withdrawn; "
               "see docs/V1_RESULTS_WITHDRAWN.md.", file=sys.stderr)
         sys.exit(1)
 
@@ -216,6 +216,13 @@ def main():
         "",
         "## 5. Statistical Release Metadata",
         *[f"- **{agent.title()} Session Path:** {path}" for agent, path in sorted(sessions.items())],
+        *[
+            f"- **{agent} environment:** "
+            + ", ".join(f"{k}={metrics[agent].get('environment', {}).get(k)}"
+                        for k in ("os", "screen", "harness_git_commit", "config_hash", "base_seed",
+                                  "chaos_trigger_mode"))
+            for agent in sorted(sessions)
+        ],
         "- **Metrics version:** 2 (v1 sessions excluded; see docs/V1_RESULTS_WITHDRAWN.md)."
     ]
     

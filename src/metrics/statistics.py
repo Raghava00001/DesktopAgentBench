@@ -67,8 +67,11 @@ def compute_statistics(
     std = float(np.std(arr, ddof=1))  # sample std (Bessel's correction)
     se = std / np.sqrt(n)
 
-    # Student's t CI
-    ci = scipy_stats.t.interval(confidence, df=n - 1, loc=mean, scale=se)
+    # Student's t CI (degenerate when every value is identical)
+    if se == 0:
+        ci = (mean, mean)
+    else:
+        ci = scipy_stats.t.interval(confidence, df=n - 1, loc=mean, scale=se)
 
     return StatsSummary(
         mean=round(mean, 6),

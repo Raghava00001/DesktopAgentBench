@@ -1,6 +1,6 @@
 # Experiment Plan: Screenshot vs Accessibility-Tree Agents under Disruption
 
-*Pre-registered on 2026-12-04, before any real-agent run. Fill in Section 7 of `docs/research_paper.md` from the runs below. If you deviate from this plan, record the deviation here with a date. Don't edit the plan silently after results are in.*
+*Pre-registered on 2026-12-04, before any real-agent run. Report the runs below in a new results section of `docs/research_paper.md` (the protocol is summarised in §8). If you deviate from this plan, record the deviation here with a date. Don't edit the plan silently after results are in.*
 
 ## 1. Question
 
@@ -62,7 +62,7 @@ Steps:
 3. Run the audit and check exposure.
 4. Hand-label the samples above, drawn with a fixed random seed. Store the labels in `results/labels/*.csv`.
 5. Draw a failure taxonomy from 100 random failed chaos runs. Categories: wrong-window input, stale-coordinate click, blocked by modal, gave up, stuck loop, other.
-6. Only then fill Section 7.
+6. Only then write up the results.
 
 ## 7. Budget and stopping
 

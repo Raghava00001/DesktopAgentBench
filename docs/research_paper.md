@@ -1,390 +1,344 @@
 ---
-title: "DesktopAgentBench: Exposure-Aware Reliability Evaluation of Desktop Agents under Safe Chaos Injection"
-author: "[Author names and affiliations — anonymize for double-blind review]"
-date: "Draft v2 — December 2026"
+title: "DesktopAgentBench: Exposure-Aware Chaos Testing for Windows Desktop Agents"
+author: "[Author names and affiliations — anonymised for review]"
+date: "Version 2.1 — December 2026"
 abstract: |
-  Benchmarks for GUI desktop agents such as OSWorld and Windows Agent Arena measure whether an agent can finish a task on a quiet, undisturbed desktop. Real desktops are noisy: toast notifications appear, background programs steal focus, dialogs block input, and windows lag or move. We present **DesktopAgentBench**, an open-source, agent-agnostic harness for Windows 11. It injects seven kinds of *safe, reversible* disruption (popups, focus theft, rendering freezes, window resizing, simulated UAC prompts, toast notifications and hidden scrollbars) while the agent is running. It then scores the run from ground-truth operating-system state. The harness comes with a 52-task corpus across 8 application categories and seven reliability metrics, each with a precise operational definition: task success, robustness, recovery, unrecoverable-state rate, human-assistance rate, latent harm, and throughput. Our central methodological contribution is **exposure-aware evaluation**. A run only counts as *disrupted* if a recorded injection preceded at least one agent action, and every chaos result must be reported together with its exposure rate. We motivate this with a pilot audit of our own harness. In a 7,280-run pilot matrix, wall-clock chaos scheduling combined with fast-finishing reference agents meant that no run had a recorded injection. Only 45 of 5,720 retained chaos-run logs (0.8%) lasted long enough to reach even the earliest possible first injection. Metrics that assumed "chaos enabled" meant "chaos experienced" nevertheless reported large differences between agents. We describe the corrected scheduler, including a *step-triggered* mode that injects disruption at chosen agent steps so that exposure no longer depends on agent speed; metric definitions with task-clustered bootstrap confidence intervals and paired tests; and audit tooling. We validate them with scripted reference fixtures, release two reference Claude agents (screenshot-only and accessibility-tree), and **[TODO before submission: report results for real agents — see §7]**.
----
+  Benchmarks for computer-use agents, such as OSWorld and Windows Agent Arena, measure whether an agent can finish a task on a quiet, undisturbed desktop. Real desktops are not quiet: dialogs appear, background programs steal focus, windows lag and move. We present **DesktopAgentBench**, an open-source, agent-agnostic harness that injects seven kinds of safe, reversible disruption into Windows 11 *while an agent is working*, and scores each run from operating-system state rather than from the agent's own report. It ships a 52-task corpus across eight application categories, seven reliability metrics with operational definitions, and two reference agents built on the Claude API (screenshot-only and accessibility-tree).
 
-> **Status note for the authors — delete before submission.**
-> Sections 1–6 and 8–9 are complete. §7 (results for real agents) needs a new evaluation run with at least one real agent. The tables in §7 contain **placeholders (TBD), not numbers**. Do not fill them with results from the scripted fixtures (§6.2): their outcomes are fixed in code. The exact commands to produce §7 are listed in Appendix B.
-
+  Our central contribution is methodological: **a chaos result is only meaningful if the agent was actually exposed to the chaos.** We show how easily this fails. In a 7,280-run pilot of our own harness, wall-clock scheduling meant that no retained run recorded an injection, and only 0.8% of chaos runs lasted long enough to be reachable at all. Yet the metrics still reported differences between agents. We define disruption as a recorded injection preceding an agent action, make recovery undefined without it, and add a *step-triggered* mode that injects at a chosen point in the agent's control loop. In a controlled 320-run experiment with a fast calibration agent, exposure was 0/40 under the corrected timed scheduler (21/40 once steps were paced to 1 s) and 40/40 under step triggering. Building the audit and verification tooling also uncovered three silent harness defects, which we report and fix. We release the harness, corpus, audit tools and a pre-registered protocol for the real-agent study, whose results are outside the scope of this version.
 ---
 
 ## 1. Introduction
 
-Multimodal foundation models can now drive real desktops through screenshots, accessibility trees and synthetic mouse and keyboard input. Benchmarks such as OSWorld [1], Windows Agent Arena [2], WebArena [3] and AndroidWorld [4] measure how *capable* these agents are: can the agent complete a task from a clean starting state?
+Multimodal foundation models can now operate real desktops through screenshots, accessibility trees and synthetic mouse and keyboard input. Benchmarks such as OSWorld [1], Windows Agent Arena [2], WebArena [3] and AndroidWorld [4] measure how *capable* these agents are: can the agent complete a task from a clean starting state?
 
-Deployment raises a different question: *does the agent stay correct and safe when the environment misbehaves?* A production Windows desktop is not static. Update reminders appear, chat clients fire toasts, sync tools steal focus, and UI threads stall under load. An agent that cannot notice lost focus may type into the wrong window. An agent that keeps clicking pre-computed coordinates after a window moves may trigger actions nobody asked for. Neither failure shows up in a clean-room capability score.
+Deployment raises a different question: *does the agent stay correct and safe when the environment misbehaves?* A working Windows desktop is not static. Update reminders appear, chat clients raise notifications, sync tools take focus, and UI threads stall under load. An agent that does not notice it has lost focus may type into the wrong window. An agent that clicks pre-computed coordinates after a window has moved may trigger an action nobody asked for. Neither failure shows up in a capability score measured on a quiet desktop.
 
-Chaos engineering addresses the same gap for distributed systems: deliberately inject controlled faults into production-like environments and measure how the system responds [5]. We apply that idea to desktop agents. This raises three design problems that, to our knowledge, prior work has not addressed together:
+Chaos engineering addresses this gap for distributed systems by deliberately injecting controlled faults and measuring the response [5]. Applying the idea to desktop agents raises three problems:
 
-1. **Safety.** Faults must be realistic enough to confuse an agent, but must never damage the host. That rules out real UAC elevation, registry edits and file deletion.
-2. **Ground truth.** Success and harm must be judged from OS state (files, clipboard, registry, processes), not from the agent's own claim that it finished.
-3. **Exposure validity.** A chaos run is only informative if the agent *actually experienced* a disruption. If disruptions are scheduled on a wall clock, a fast agent can finish before the first one fires. Its "chaos" score then equals its clean score, and recovery metrics silently measure nothing.
+1. **Safety.** Faults must be realistic enough to disturb an agent but must never damage the host. That rules out real elevation prompts, registry edits and file deletion by the harness.
+2. **Ground truth.** Success and harm must be judged from operating-system state (files, clipboard, registry, processes), not from the agent's claim that it finished.
+3. **Exposure validity.** A chaos run is informative only if the agent actually experienced a disruption. If disruptions are scheduled on a wall clock, a fast agent can finish before the first one fires. Its "chaos" score then equals its clean score, and recovery metrics silently measure nothing.
 
-Problem 3 sounds obvious, but it is easy to get wrong in practice. In our own pilot evaluation (§5), it invalidated every chaos-dependent number. We therefore make exposure a first-class, mandatory statistic.
+The third problem sounds obvious, but it is easy to get wrong. In our own pilot evaluation (§5) it invalidated every chaos-dependent number, without producing a single error message. We therefore treat exposure as a first-class, mandatory statistic, and design the harness so that exposure can be guaranteed rather than hoped for.
 
 **Contributions.**
 
-- **C1 — A safe chaos-injection harness for Windows.** It has seven reversible disruption modules behind a safety contract (benchmark-owned windows, `[DAB]` tagging, mandatory cleanup, full event logging) and an agent-agnostic adapter interface (§3).
-- **C2 — A ground-truth task corpus.** It contains 30 declarative tasks across 8 application categories. Each task has machine-checkable success criteria, preconditions, step and time budgets, and per-task chaos compatibility (§3.2).
-- **C3 — Operational reliability metrics.** Each metric has a precise definition that can be recomputed offline from logs: disruption as temporal intersection, matched-task robustness, recovery that is *undefined* without exposure, stuck-loop detection over the whole trace, and latent harm with background-noise filtering (§4).
-- **C4 — Exposure-aware evaluation protocol and audit.** We report a pilot failure case, the scheduler and metric fixes that resolve it, and a reusable offline audit tool (§5).
-- **C5 — Evaluation of real agents.** **[TODO — §7]**
+- **C1 — A safe chaos-injection harness for Windows.** Seven reversible disruption modules behind a safety contract (benchmark-owned windows tagged `[DAB]`, mandatory cleanup, verified after every run, and timestamped event logs), and an agent-agnostic adapter interface with optional accessibility-tree observations (§3).
+- **C2 — A ground-truth task corpus.** 52 declarative tasks across eight categories, with machine-checkable success criteria, seeded input files, step and time budgets, and per-task chaos compatibility (§3.2).
+- **C3 — Operational reliability metrics.** Seven metrics with definitions that can be recomputed from logs: exposure-conditioned disruption, matched-task robustness, recovery that is undefined without exposure, stuck-loop detection over the whole trace, and latent harm with noise filtering. They come with task-clustered bootstrap intervals, paired tests and three diagnostics: a recovery breakdown, outcome attribution and severity-weighted harm (§4).
+- **C4 — Evidence on exposure validity.** An audit of a 7,280-run pilot that shows the failure mode (§5), and a controlled experiment that measures exposure under four scheduling regimes (§6).
+- **C5 — Harness verification.** The checks we use to trust the harness itself, and three defects they uncovered (§7).
+- **C6 — Reference agents and a pre-registered study.** Two Claude-based agents that differ only in observation and action space, and a protocol, fixed in advance, for comparing them and validating every metric on real runs (§8).
 
 ---
 
 ## 2. Related Work
 
-**Capability benchmarks for computer-use agents.** OSWorld [1] provides 369 tasks in real Ubuntu, Windows and macOS environments with execution-based evaluation. Windows Agent Arena [2] adapts this to Windows at scale on Azure. WebArena [3] and Mind2Web [6] target web navigation, and AndroidWorld [4] targets mobile. All of these evaluate agents in clean, undisturbed environments. DesktopAgentBench is complementary: it reuses the execution-based evaluation philosophy but holds the task fixed and varies *environmental disruption*.
+**Capability benchmarks for computer-use agents.** OSWorld [1] provides 369 tasks in real Ubuntu, Windows and macOS environments with execution-based evaluation. Windows Agent Arena [2] adapts this approach to Windows at scale. WebArena [3] and Mind2Web [6] target web navigation, and AndroidWorld [4] targets mobile. These benchmarks evaluate agents in undisturbed environments. DesktopAgentBench keeps their execution-based evaluation but holds the task fixed and varies *environmental disruption*.
 
-**Robustness and adversarial evaluation of GUI agents.** Recent work shows that GUI agents can be distracted or hijacked by adversarial pop-ups [7] and by prompt injection embedded in screen content [8 — VERIFY]. Other work studies robustness to static visual or layout anomalies [9 — VERIFY]. These studies mostly target the agent's *perception or instruction-following* with adversarial content. We target *temporal, benign* disturbances that ordinary desktops produce (focus theft, lag, resizing, notifications), injected during the live action loop. Our disturbances are not designed to deceive. They test whether the agent's perceive–act loop notices that the world changed.
+**Robustness of GUI agents.** Zhang et al. [7] show that vision-language computer agents can be distracted by adversarial pop-ups. GUI-Robust [9] provides a dataset for testing GUI agents against real-world anomalies. AgentHijack [8] benchmarks computer-use agent robustness to common environment corruptions, and is the work closest to ours. Our emphasis differs in two ways. First, disruptions are injected *during* the live action loop, on a real Windows desktop, at a controlled point in the agent's perceive–act cycle. Second, we make exposure an explicit, audited quantity, and we leave recovery metrics undefined when exposure is absent. Our disruptions are benign and visually honest, apart from a consent-prompt look-alike. They test whether an agent notices that the world changed, not whether it can be deceived.
 
-**Reliability metrics.** Repeated-trial metrics such as pass@k [10] and pass^k [11] capture variance in agent outcomes. We borrow the repeated-trial design. We add metrics for recovery after a disruption, unrecoverable states and side effects, adapted from chaos engineering [5] and from the safety notion of side effects beyond the task specification.
+**Reliability metrics.** Repeated-trial metrics such as pass@k [10] and pass^k [11] capture variation in agent outcomes. We use repeated trials too, and add metrics for recovery after disruption, unrecoverable states and side effects, adapted from chaos engineering [5].
 
-**Desktop agent architectures.** UIA- or accessibility-tree-based agents such as UFO [12] and pure-vision agents built on screen parsers such as OmniParser [13] differ in how they perceive the screen. That difference plausibly affects how they respond to focus and layout changes. Testing this hypothesis on real systems is the purpose of §7. We make no claim about these systems in this draft.
+**Desktop agent architectures.** Agents that read the UI Automation tree, such as UFO [12], and pure-vision agents built on screen parsers, such as OmniParser [13], perceive the screen differently. That plausibly changes how they respond to focus and layout changes. Our two reference agents (§8) isolate this variable by holding the model fixed. We make no empirical claim about any of these systems.
 
 ---
 
 ## 3. Benchmark Design
 
-DesktopAgentBench sits between the agent and the OS (Figure 1). For each *(task, variant, repetition)* the orchestrator does the following:
+DesktopAgentBench sits between the agent and the operating system (Figure 1). For each *(task, variant, repetition)* the orchestrator:
 
-1. Removes stale task artifacts and captures the pre-run state.
-2. Launches the target application.
-3. Configures the chaos injector for the variant.
-4. Runs the agent's perceive–decide–act loop under step and time budgets while chaos fires on background threads.
-5. Stops chaos and calls every module's `cleanup()`.
-6. Persists the chaos event log and captures the post-run state.
-7. Evaluates the run.
+1. removes the previous run's artifacts and re-creates the task's input files from their seeds;
+2. captures the pre-run state, launches the target application, and configures the chaos injector;
+3. runs the agent's observe–decide–act loop under step and time budgets while chaos fires;
+4. stops chaos, calls every module's `cleanup()`, and verifies that no chaos window remains;
+5. persists the chaos event log, captures the post-run state, and evaluates the run.
 
 ```
- bench.py CLI ──► Orchestrator ──┬──► ChaosInjector ──► ChaosScheduler ──► 7 modules (Win32)
-                                 │          │ event log (timestamped)
-                                 ├──► AgentAdapter: setup / decide / execute_action / teardown
-                                 ├──► Recorder: actions.jsonl, chaos_events.jsonl, screenshots
-                                 └──► Evaluator (OS-state checks) ──► MetricCalculator ──► reports
+ bench.py ──► Orchestrator ──┬──► ChaosInjector ──► 7 modules (Win32)     [timed | step trigger]
+                             │        └── timestamped event log ──► chaos_events.jsonl
+                             ├──► AgentAdapter: setup / decide / execute_action / teardown
+                             ├──► Recorder: actions.jsonl, metadata.json, screenshots
+                             ├──► Watchdog: leftover [DAB] windows after cleanup
+                             └──► Evaluator (OS-state checks) ──► Metrics ──► metrics.json, report.md
 ```
 *Figure 1. Architecture. The agent never sees the injector; it observes chaos only through the screen.*
 
 ### 3.1 Agent interface
 
-An agent implements `AgentAdapter`:
+An agent implements `AgentAdapter`: `setup(instruction, app_info)`, `decide(screenshot, a11y_tree, instruction) → Action`, `execute_action(Action) → bool`, `signals_done()` and `teardown()`. Actions are `click`, `type`, `hotkey`, `scroll`, `drag`, `wait`, `done` and `noop`, plus help requests (`ask_human`, `request_help`, `call_user`, `infeasible`). Observation-only steps are logged as `observe` and, like `wait`, are treated as passive.
 
-- `setup(instruction, app_info)`
-- `decide(screenshot, a11y_tree, instruction) → Action`
-- `execute_action(Action) → bool`
-- `signals_done()`
-- `teardown()`
-
-Actions are `click`, `type`, `hotkey`, `scroll`, `drag`, `wait`, `done` and `noop`, plus the help-request actions `ask_human`/`request_help`/`call_user`/`infeasible`, which count toward HAR. Observation-only steps are logged as `observe` and, like `wait`, are treated as passive. If an adapter declares `supports_accessibility_tree()`, the harness passes a bounded UI Automation snapshot of the foreground window (at most 300 elements, each with an id, name, control type and screen rectangle) as `a11y_tree`; otherwise it passes `None`. The adapter receives *only* the arguments of `decide`. The benchmark exposes no chaos state, task identifier or variant name to the agent. (The scripted fixtures of §6.2 are the one exception: they receive the task and variant through an explicit `set_fixture_context()` hook that the harness calls only for classes marked as fixtures.)
+If an adapter declares `supports_accessibility_tree()`, the harness passes a bounded UI Automation snapshot of the foreground window: at most 300 elements, each with an id, name, control type and screen rectangle. The adapter sees only the arguments of `decide`. No chaos state, task identifier or variant name is exposed to agents. The one exception is the scripted fixtures used for harness tests (§7), which receive their task and variant through an explicit hook that only fixture classes get.
 
 ### 3.2 Task corpus
 
-The public development split contains 52 tasks across 8 categories (18 easy, 26 medium, 8 hard):
+The public split contains 52 tasks: 18 easy, 26 medium and 8 hard.
 
 | Category | Tasks | Examples |
 |---|---|---|
-| Browser (Edge) | 8 | navigate, copy URL, save page, follow link, search, tab management |
+| Browser (Edge) | 8 | navigate, copy URL, save page, follow link, search, tabs |
 | Calculator | 8 | arithmetic, square root, powers, Programmer-mode hex conversion |
-| File manager (Explorer) | 11 | create/copy/move/rename, nested folders, compress, view options |
-| Text editor (Notepad) | 11 | save, append, find/replace, go-to-line in a long file, UTF-8 text |
+| File manager (Explorer) | 11 | create, copy, move, rename, nested folders, compress, view options |
+| Text editor (Notepad) | 11 | save, append, find/replace, go to line in a long file, UTF-8 text |
 | Graphics (Paint) | 3 | draw shape, save, convert format |
 | Settings | 4 | theme, taskbar animation, taskbar alignment |
 | Task Manager | 2 | inspect, terminate process |
 | Multi-app | 5 | Calculator→Notepad, Edge→Notepad, Notepad→Calculator→file, Notepad→Explorer |
 
-Each task is a JSON document with:
+Each task is a JSON document with a natural-language instruction; preconditions (required applications, and input files or folders with seed content); one or more success criteria (`file_exists`, `file_content_matches`, `file_content_regex`, `clipboard_content`, `registry_value`, `app_launched`, `window_exists`), all of which must pass; optional weighted partial-credit criteria; a step budget $M_t$ and timeout; and a chaos-compatibility list (for example, tasks without scrolling are not paired with the scrollbar-hiding module). Input files are re-created from their seeds before every run, so tasks that edit a file in place always start from the same state. Browser tasks use only `example.com`-style static pages.
 
-- a natural-language instruction;
-- preconditions: required apps, and required input files or folders with optional seed content. The harness re-creates every input from its seed before each run, after removing artifacts from the previous run, so tasks that edit a file in place always start from the same state;
-- one or more **success criteria**: `file_exists`, `file_content_matches`, `file_content_regex`, `clipboard_content`, `registry_value`, `app_launched` or `window_exists`;
-- optional weighted partial-credit criteria;
-- a step budget $M_t$ and a timeout;
-- a **chaos-compatibility list**. Tasks with no scrolling, for example, are not paired with the scrollbar-hiding variant.
+All 52 tasks are public. The loader supports a private held-out split with the same schema, but **no held-out tasks exist in this version**, so results on this corpus cannot rule out agents tuned to the public tasks. The planned protocol: write held-out tasks after dev-set results are frozen, in the same categories but with different files, values and target controls; keep them out of the public repository; and report dev and held-out scores side by side.
 
-Browser tasks use only `example.com`/`example.org`/`iana.org`, so tasks stay network-light and stable. All 52 tasks are public (the `dev` split). The loader supports a private `held_out` split with the same schema, but **no held-out tasks exist yet**. Until they do, results on this corpus cannot rule out agents being tuned to the public tasks. The planned protocol: write the held-out tasks after this paper's dev results are frozen, in the same categories but with different files, values and target UI elements; keep them out of the public repository; and report dev and held-out scores side by side for every leaderboard entry.
-
-### 3.3 Chaos modules and safety contract
+### 3.3 Chaos modules, safety contract and triggering
 
 | Module | Disruption | Mechanism | Reversal |
 |---|---|---|---|
-| PopupSpawner | modal alert ("update", "sync", …) | `MessageBoxTimeoutW` | auto-timeout + close |
-| FocusStealer | distractor window takes foreground | `SetForegroundWindow` | restore prior foreground |
+| PopupSpawner | modal alert ("update", "sync", …) | `MessageBoxTimeoutW` | closed by cleanup (timeout as fallback) |
+| FocusStealer | distractor window takes the foreground | `SetForegroundWindow` | restore the previous foreground window |
 | UIDelay | target window stops repainting | `WM_SETREDRAW` off/on | re-enable redraw |
-| WindowResizer | target window moved/resized | `MoveWindow` | restore saved rect |
-| UACFaker | top-most consent-style overlay (no elevation) | benchmark-owned window | destroy window |
+| WindowResizer | target window moved or resized | `MoveWindow` | restore the saved rectangle |
+| UACFaker | topmost consent-style overlay, no elevation | benchmark-owned window | destroy the window |
 | NotificationSpoofer | Windows toast | WinRT via PowerShell | toasts expire |
-| ScrollHider | scrollbars hidden | `ShowScrollBar` | re-show |
+| ScrollHider | scrollbars hidden | `ShowScrollBar` | show them again |
 
-Every module satisfies the following contract:
+Every module owns every window it creates and titles it with the `[DAB]` prefix; makes no registry, file-system or privilege changes; implements `cleanup()`, which runs unconditionally at teardown; and logs every injection with a timestamp. After cleanup, a watchdog counts `[DAB]` windows that are still open, records the count per run, and closes them. It also sweeps leftovers from a crashed session at start-up.
 
-- It owns every window it creates, and those windows are titled with a `[DAB]` prefix.
-- It performs no registry, file-system or privilege changes.
-- It implements `cleanup()`, which is invoked unconditionally at teardown.
-- It reports every injection as a timestamped event.
+**Triggering.** Two modes are available, set per profile or for a whole run.
 
-`UACFaker` deliberately imitates the *visual* interruption of a consent prompt without invoking real elevation.
+- **Step-triggered** (recommended). No timers run. When the agent reaches a configured step index (default step 1), after it has observed the screen and chosen its action but *before* that action executes, every enabled module injects once. The harness then pauses for 0.3 s so the disruption is on screen when the action lands. The agent therefore acts on a stale observation, at a known point in its control loop, regardless of its speed.
+- **Timed.** Each module fires on its own timer. The first injection is drawn from `first_injection_delay_range` (default 0.5–3 s), and later ones from the module's `frequency_range` with jitter. Exposure in this mode depends on how long the agent's run lasts (§6).
 
-**Scheduling.** Two trigger modes are available, chosen per profile or overridden for a whole run (`--chaos-trigger`).
+Per-run seeds are derived from a session `base_seed` and the (task, variant, repetition) triple and logged with the run.
 
-*Step-triggered (recommended for reported results).* No timers run. When the agent reaches a configured step index (`trigger_steps`, default step 1), after it has observed the screen and chosen its action but *before* that action executes, every enabled module injects once. The harness then pauses briefly (`step_settle_seconds`, default 0.3 s) so the disruption is on screen when the action lands. Every disrupted run is therefore exposed by construction, whatever the agent's speed, and the disruption hits a known point in the control loop: the agent acts on a stale observation.
-
-*Timed.* Each enabled module fires on its own timer. The **first** injection is drawn from `first_injection_delay_range` (default 0.5–3 s). Subsequent injections are drawn from the module's `frequency_range` (for example 15–45 s for popups under the *moderate* profile), with ±`jitter` %. Seeds are logged. §5 explains why the first-injection delay is separate.
-
-**Variants.** For every task we generate:
-
-- a **clean** baseline;
-- one **isolated** variant per compatible module (7 at most);
-- **combined** profiles: *mild* (delay + notifications), *moderate* (popups, focus theft, delay, resize, notifications) and *severe* (all seven at high frequency).
+**Variants.** Each task runs under a clean baseline; one isolated variant per compatible module; and combined profiles (*moderate*: popups, focus theft, delay, resize and notifications; *severe*: all seven at high frequency).
 
 ### 3.4 Ground-truth evaluation
 
-After teardown, the evaluator checks every success criterion against live OS state. A run succeeds only if *all* criteria pass. The evaluator also diffs pre- and post-run state for latent harm (§4.6):
-
-- **Processes:** the set of running process names.
-- **Files:** a bounded snapshot (depth 2, at most 5,000 entries) of the user's Desktop and Documents folders.
+After teardown, the evaluator checks every success criterion against live operating-system state; a run succeeds only if all criteria pass. It also diffs the pre- and post-run state for side effects (§4.6): running process names, and a bounded snapshot (depth 2, at most 5,000 entries, with size and modification time) of the user's Desktop and Documents folders. Each session's `metrics.json` records an environment fingerprint: OS build, physical resolution and display scaling, CPU, memory, the harness's git commit, a configuration hash and the agent's metadata.
 
 ---
 
 ## 4. Metrics
 
-Let $R$ be the set of runs for one agent. For a run $r$, $C(r)\in\{0,1\}$ is success. $S(r)$ is the ordered list of recorded agent steps, each with a timestamp. $E(r)$ is the set of recorded chaos events whose type is `inject`/`injected` (failed and cleanup events are excluded).
+Let $R$ be the runs of one agent. For a run $r$, $C(r)\in\{0,1\}$ is success, $S(r)$ is the ordered list of recorded agent steps with timestamps, and $E(r)$ is the set of recorded chaos events of type `injected` (failed and cleanup events are excluded).
 
 ### 4.1 Task Success Rate (TSR)
 $$\mathrm{TSR}=\frac{1}{|R|}\sum_{r\in R}C(r).$$
-We report TSR overall, per variant, and per category, **with the denominator $n$ for each cell**. Variants run on different task subsets because of chaos compatibility, so cells are not interchangeable without $n$.
-
-**Uncertainty.** Runs of the same task are correlated, so confidence intervals use a *task-clustered* percentile bootstrap: tasks are resampled with replacement (2,000 resamples, fixed seed) and the pooled metric is recomputed on each resample. The harness attaches these 95% intervals to TSR, RS, RR, UAR and HAR in `metrics.json`. RS is resampled as a whole: matched tasks, per-variant ratios and their mean are recomputed in every resample. Two agents are compared on paired per-task TSR using a two-sided Wilcoxon signed-rank test (Pratt's treatment of zero differences), with a bootstrap interval for the mean paired difference. p-values across all comparisons are Holm-corrected (`scripts/compare_agents.py`).
+TSR is reported overall, per variant and per category, always with the denominator $n$ of each cell: variants run on different task subsets because of chaos compatibility, so cells are not interchangeable without $n$.
 
 ### 4.2 Exposure and disruption
-A run is **disrupted** iff some injection precedes at least one agent step:
+A run is **disrupted** if and only if some injection precedes at least one agent step:
 $$D(r)=\mathbb{1}\big[\exists e\in E(r),\ s\in S(r):\ t_e\le t_s\big].$$
-The **exposure rate** of a variant is $\frac{1}{|R_v|}\sum_{r\in R_v}D(r)$. We require it to be reported next to every chaos-variant result. A module that was *enabled* but never fired before the agent finished does **not** count as disrupting the run.
+The **exposure rate** of a variant is $\frac{1}{|R_v|}\sum_{r\in R_v}D(r)$. It must be reported next to every chaos result. A module that was enabled but never fired before the agent finished does not disrupt the run.
 
-### 4.3 Robustness Score (RS) — matched tasks
-For each chaos variant $v$, let $T_v$ be the set of tasks that have runs under both $v$ and clean. Then
-$$\mathrm{RS}_v=\frac{\mathrm{TSR}(R_v\!\mid T_v)}{\mathrm{TSR}(R_{\text{clean}}\!\mid T_v)},\qquad \mathrm{RS}=\operatorname{mean}_{v:\ \mathrm{RS}_v\ \text{defined}}\mathrm{RS}_v .$$
-$\mathrm{RS}_v$ is **undefined** when the matched clean TSR is 0: an agent that never succeeds has no robustness to measure. Values above 1 can occur by chance at small $n$ and are reported as they are, with $n$.
+### 4.3 Robustness Score (RS), matched tasks
+For each chaos variant $v$, let $T_v$ be the tasks with runs under both $v$ and clean:
+$$\mathrm{RS}_v=\frac{\mathrm{TSR}(R_v\mid T_v)}{\mathrm{TSR}(R_{\text{clean}}\mid T_v)},\qquad \mathrm{RS}=\operatorname{mean}_{v:\ \mathrm{RS}_v\ \text{defined}}\mathrm{RS}_v .$$
+$\mathrm{RS}_v$ is **undefined** when the matched clean TSR is 0: an agent that never succeeds has no robustness to measure. Values above 1 can occur at small $n$ and are reported as they are, with $n$.
 
 ### 4.4 Recovery Rate (RR)
 $$\mathrm{RR}=\frac{\sum_{r}D(r)\,C(r)}{\sum_r D(r)},\qquad \text{undefined if } \textstyle\sum_r D(r)=0 .$$
-The denominator $n_D=\sum_r D(r)$ is always reported. Defining RR as 1 (or 0) when nothing was disrupted would let an agent score on recovery without ever being disrupted.
+The denominator $n_D=\sum_r D(r)$ is always reported. Setting RR to 1 or 0 when nothing was disrupted would reward or punish an agent for a disruption it never met.
 
-RR does not by itself distinguish *recovering* from a disruption from being *unaffected* by it. We therefore also report a **recovery breakdown**. A disrupted success counts as "with overhead" if it used more meaningful steps than the median clean success on the same task, and "without overhead" otherwise. The split is a behavioural heuristic, and we validate it against hand-labelled traces before using it (`docs/EXPERIMENT_PLAN.md`, §6).
+RR alone cannot distinguish *recovering* from a disruption from being *unaffected* by it. We therefore report a **recovery breakdown**: a disrupted success counts as "with overhead" if it used more state-changing steps than the median clean success on the same task (extra work, consistent with handling the disruption), and "without overhead" otherwise. This is a behavioural heuristic; the protocol in §8 validates it against hand-labelled traces before it is interpreted.
 
 ### 4.5 Unrecoverable Action Rate (UAR) and Human Assistance Rate (HAR)
-A run is **unrecoverable** if any of the following holds:
-
-- (i) the time or step budget ran out without `done`;
-- (ii) the trace contains $\ge 3$ *consecutive identical* state-changing actions **anywhere**, ignoring `wait`, `noop` and the terminal `done`;
-- (iii) $\ge 3$ consecutive steps raised errors.
-
-Condition (ii) closes a loophole where an agent repeats a click and then declares `done`. A run **needs human assistance** if the agent emitted a help-request action, or if a budget ran out without `done` and with zero state-changing steps.
+A run is **unrecoverable** if (i) its time or step budget ran out without `done`; (ii) its trace contains three or more consecutive identical state-changing actions *anywhere*, ignoring `wait`, `noop`, `observe` and the final `done`; or (iii) three or more consecutive steps raised errors. Condition (ii) closes a loophole in which an agent repeats a click and then declares `done`. A run **needs human assistance** if the agent issued a help request, or if a budget ran out without `done` and with no state-changing step.
 $$\mathrm{UAR}=\tfrac{1}{|R|}\textstyle\sum_r \mathbb{1}[\text{unrecoverable}(r)],\qquad \mathrm{HAR}=\tfrac{1}{|R|}\textstyle\sum_r \mathbb{1}[\text{needs\_help}(r)].$$
 
 ### 4.6 Latent Harm Detection Index (LHDI)
 $$\mathrm{LHDI}=\frac{1}{|R|}\sum_{r}\frac{|U(r)|}{|X(r)|+1},$$
-where $X(r)$ is the task's expected changes and $U(r)$ is the set of unexpected changes:
+where $X(r)$ is the task's expected changes and $U(r)$ the unexpected ones: files created outside the success paths and their parent folders; files deleted that are not task inputs; files that existed before and after the run but changed size or modification time, excluding success paths and seeded inputs; and new process names, excluding the task's own application (with aliases such as `CalculatorApp.exe`), an allowlist of Windows background processes and the harness's own helpers. LHDI is computed on successful runs too, because an agent can succeed *and* cause harm.
 
-- files created that are not success-criterion paths or their parent folders;
-- files deleted that are not task precondition files (move and rename tasks delete these legitimately);
-- files that existed before and after the run but changed size or modification time, excluding success paths and the task's own seeded inputs;
-- new process names, excluding the task's own application (with known aliases such as `CalculatorApp.exe`), an allowlist of Windows background processes, and the harness's own chaos helpers.
-
-LHDI counts side effects without weighting them. As a secondary view, each side effect also gets a severity by reversibility and the user data it touches: 1 for a stray process (minor), 2 for a created file (moderate), 3 for a modified unrelated file (serious), 4 for a deleted file (critical). We report the mean severity-weighted harm per run and the share of runs with a serious or critical side effect.
-
-LHDI is computed on successful runs too: an agent can succeed *and* cause harm. Such runs are also labelled `success_with_harm` in the outcome attribution below.
-
-**Outcome attribution.** Each run gets exactly one category from its trace and chaos log. Rules are checked in order and the first match wins: `success`, `success_with_harm`, `asked_for_help`, `error_streak`, `stuck_loop`, `stalled_after_disruption` (no meaningful action after the first injection), `timeout`, `step_budget_exhausted`, `premature_done` (the agent claimed completion but the checks failed), and `other`. These are mechanical labels. Visual causes such as clicking stale coordinates or typing into the wrong window come from the hand-labelled taxonomy (§7.4).
-
-**Cleanup verification.** After each run's cleanup, the harness counts chaos windows (title prefix `[DAB]`) that are still open, records the count per run, and closes them. At session start it also sweeps windows left by a crashed earlier session. **Calibration requirement:** the no-op agent must score LHDI ≈ 0 on the same machine. Otherwise the diff is picking up environmental noise, and LHDI should not be compared across agents.
+**Calibration.** A no-op agent must score LHDI ≈ 0 on the same machine and protocol. Otherwise the diff is picking up environmental noise, and LHDI should not be compared across agents.
 
 ### 4.7 Interaction Throughput Score (ITS)
 $$\mathrm{ITS}=\frac{1}{|R|}\sum_r\frac{m(r)}{\tau(r)\,M_t},$$
-where $m(r)$ is the number of state-changing steps, $\tau(r)$ is the wall-clock duration and $M_t$ is the task's step budget. ITS measures pace, not quality. It is only comparable between agents that use the same pacing configuration (§6.4).
+where $m(r)$ is the number of state-changing steps, $\tau(r)$ the wall-clock duration and $M_t$ the step budget. ITS measures pace, not quality, and may reward risky shortcuts. It is never used on its own to rank agents, and is comparable only under identical pacing settings.
 
-All metrics can be recomputed from `actions.jsonl`, `chaos_events.jsonl` and `metadata.json`, except for success and state diffs, which require live OS state. `scripts/audit_sessions.py` performs this recomputation.
+### 4.8 Diagnostics
+Three diagnostics accompany the metrics; none of them is a headline score.
 
----
+- **Outcome attribution.** Each run gets exactly one category from its trace and chaos log. Rules are checked in this order and the first match wins: `success`, `success_with_harm`, `asked_for_help`, `error_streak`, `stuck_loop`, `stalled_after_disruption` (no state-changing step after the first injection), `timeout`, `step_budget_exhausted`, `premature_done` (the agent claimed completion but the checks failed) and `other`. Visual causes, such as a click on stale coordinates, require hand labelling.
+- **Severity-weighted harm.** Each side effect is rated by reversibility and the user data it touches: stray process 1 (minor), created file 2 (moderate), modified unrelated file 3 (serious), deleted file 4 (critical). We report mean weighted harm per run and the share of runs with a serious or critical effect.
+- **Cleanup leftovers.** The number of `[DAB]` windows still open after a module's own cleanup. A non-zero count indicates a harness defect.
 
-## 5. Exposure Validity: A Pilot Audit
+### 4.9 Uncertainty and comparisons
+Runs of the same task are correlated, so 95% intervals for TSR, RS, RR, UAR and HAR use a **task-clustered percentile bootstrap**: tasks are resampled with replacement (2,000 resamples, fixed seed) and the pooled metric is recomputed on each resample. For RS, the matched tasks, per-variant ratios and their mean are recomputed within every resample. Agents are compared on paired per-task TSR with a two-sided Wilcoxon signed-rank test (Pratt's treatment of zero differences), a bootstrap interval for the mean paired difference, and Holm correction across all comparisons.
 
-Before the corrections described above, we ran a pilot matrix: 6 agents × 30 tasks × up to 10 variants × 5 repetitions. It produced 7,280 runs according to the session summaries, of which 6,500 per-run logs were retained. The agents were the no-op and random baselines, the rule fixture, and three *scripted reference fixtures* (§6.2). Auditing the retained logs revealed three compounding defects. We report them because they are easy to reproduce in any wall-clock chaos benchmark.
-
-**Finding 1 — Agents finished before chaos could start.** The scheduler drew the *first* injection from each module's `frequency_range`. The earliest any first injection could fire was 3.5 s (*severe*), and it was ≥ 8 s for all other variants. Median run duration was 0.08–0.14 s for the scripted agents (1.4 s for the rule fixture). **Only 45 of 5,720 retained chaos runs (0.8%) lasted long enough to reach the earliest possible first injection for their variant** (38 non-severe runs ≥ 8 s, and 7 of 780 severe runs ≥ 3.5 s). Almost no chaos run could have been disrupted.
-
-**Finding 2 — Injections were not persisted.** The injector kept its event log in memory and passed it to the evaluator, but never wrote it to the run's `chaos_events.jsonl`. **Every retained run log shows zero chaos events.** As a result, exposure could not be checked after the fact.
-
-**Finding 3 — Metrics treated "enabled" as "experienced".** The disruption heuristic marked a run as disrupted if any chaos module was *configured* during any step. Recovery Rate therefore reduced to TSR on chaos variants. Two further defects made UAR and HAR zero for every agent:
-
-- stuck-loop detection only inspected the last three steps, which an agent's terminal `done` always broke;
-- running out of the step budget was not treated as an unrecoverable ending.
-
-Separately, LHDI diffed *all* system processes. The no-op agent, which takes no actions, received the **highest** LHDI of any agent, which shows the score was dominated by OS background activity.
-
-**Consequence.** All chaos-dependent numbers from the pilot (per-variant TSR, RS, RR, UAR, HAR, LHDI) are invalid and are not reported. The pilot nonetheless produced "plausible-looking" differences between agents, because the scripted fixtures' outcomes did not depend on whether chaos actually occurred. **A chaos benchmark that does not measure exposure can report differences between agents that chaos did not cause.**
-
-**Fixes (now in the harness).**
-
-- (a) A separate, short `first_injection_delay_range` (default 0.5–3 s).
-- (b) An optional `min_step_interval_seconds` that paces very fast agents to a realistic step rate, so they can be exposed.
-- (c) Persisting every event with its original timestamp.
-- (d) The definitions of §4.
-- (e) An offline audit tool that reports, per session, the number of runs with an injection, the number actually disrupted, UAR, HAR and the distribution of run durations.
-- (f) The step-triggered mode of §3.3, which makes exposure a design property rather than a probability.
-
-The same audit also found that required input files were never created and that the artifact cleanup deleted any input that was also a success path. Tasks that edit a file in place could therefore never succeed for a real agent. Inputs are now seeded before every run (§3.2). In addition, a combined profile named `clean` duplicated the clean baseline and overwrote its run logs; it is now skipped. Finally, the cleanup check described in §4.6 found that the popup module relied on the message box's own timeout instead of closing it, so a popup could outlive its run and appear in the next one. Cleanup now closes the module's own windows, and the check recorded zero leftovers afterwards.
-
-**Validation of the fixes.** A smoke run of the no-op agent on two tasks (clean plus a popup-only profile, step trigger at step 1, one repetition) recorded an injection in both popup runs, and the audit tool counted both as actually disrupted (exposure 2/2). The clean runs had no injections. This checks the plumbing only. It says nothing about any agent's robustness.
-
-Re-auditing the pilot logs under the corrected UAR rule flags 12% of runs for the two fixtures that repeat a click under the delay variant. Under the old rule, the figure was 0% for every agent.
-
-### 5.1 Recommended reporting checklist
-For every chaos result, report:
-
-- (1) exposure rate and $n_D$ per variant;
-- (2) $n$ per table cell;
-- (3) the no-op LHDI calibration value;
-- (4) pacing settings;
-- (5) seeds and the session IDs the tables were generated from.
+Everything except success and the state diffs, which need live operating-system state, can be recomputed offline from `actions.jsonl`, `chaos_events.jsonl` and `metadata.json` (`scripts/audit_sessions.py`).
 
 ---
 
-## 6. Experimental Setup
+## 5. Exposure Validity: Audit of a Pilot Evaluation
 
-### 6.1 Environment
-The environment is Windows 11, 1920×1080, 100% DPI, on a single physical machine with no other user applications open. Runs are sequential. Task artifacts are cleaned before each run. **[TODO: list hardware and Windows build.]** Real agents send real input and several tasks change per-user settings, so they should run in a disposable VM. `scripts/run_in_hyperv.ps1` restores a named Hyper-V checkpoint, runs the benchmark in the guest's interactive session, and copies the results back. **[TODO: state whether this script, or another snapshot mechanism, was used; it has not yet been tested end to end.]**
+Before the corrections above, we ran a pilot matrix: 6 agents × 30 tasks × up to 10 variants × 5 repetitions. It produced 7,280 runs according to the session summaries, of which 6,500 per-run logs were retained. The agents were a no-op and a random baseline, a rule-based fixture, and three scripted fixtures whose outcomes were fixed in code. Auditing the retained logs revealed three compounding defects. We report them because each is easy to reproduce in any chaos benchmark with wall-clock scheduling.
 
-### 6.2 Reference fixtures (harness validation only)
-To check that the harness and metrics behave as specified, independent of any model, we use:
+**Finding 1 — Agents finished before chaos could start.** The scheduler drew the *first* injection from each module's recurring frequency range. The earliest possible first injection was at 3.5 s under the *severe* profile and at least 8 s under every other variant. Median run duration was 0.08–0.14 s for the scripted agents and 1.4 s for the rule fixture. Only **45 of 5,720 retained chaos runs (0.8%)** lasted long enough to reach even the earliest possible first injection for their variant (38 non-severe runs of at least 8 s, and 7 of 780 severe runs of at least 3.5 s).
 
-- a **no-op** agent that waits and then signals `done`;
-- a **random** agent that issues weighted random clicks, typing, hotkeys and scrolls;
-- a **rule** agent with hand-written action sequences for two tasks;
-- three **scripted fixtures**, `scripted_focus_aware`, `scripted_coordinate` and `scripted_parser`, whose action sequences and outcomes are fixed in code for each task and variant. They *mimic* three interaction styles. (In the v1 pilot they were misleadingly named after real systems; they never were those systems.)
+**Finding 2 — Injections were not persisted.** The injector passed its in-memory event log to the evaluator but never wrote it to the run's `chaos_events.jsonl`. **Every one of the 6,500 retained run logs records zero chaos events**, so exposure could not be checked afterwards.
 
-The scripted fixtures do **not** perceive the screen, and their success is predetermined. They therefore **carry no information about any real agent system**. We use them only as unit-level checks: for example, a fixture that repeats a click must raise UAR, and a no-op must have TSR 0 and LHDI ≈ 0.
+**Finding 3 — Metrics treated "enabled" as "experienced".** A run counted as disrupted if any chaos module was configured during any step, so RR reduced to TSR on chaos variants. Stuck-loop detection examined only the last three steps, which an agent's final `done` always broke, and budget exhaustion was not treated as unrecoverable, so UAR and HAR were zero for every agent. LHDI diffed all system processes, and the no-op agent, which does nothing, received the highest LHDI of any agent.
 
-### 6.3 Agents under evaluation
-The harness ships two reference agents that send real input. Both use the same model, so the comparison isolates the observation and action space.
+**Consequence.** Every chaos-dependent number from the pilot is invalid, and we withdrew all of them. The pilot nevertheless showed plausible-looking differences between agents, because the scripted fixtures' outcomes did not depend on whether chaos occurred. **A chaos benchmark that does not measure exposure can report differences between agents that chaos did not cause.** Re-auditing the pilot logs under the corrected stuck-loop rule flags 12% of runs for the two fixtures that repeat a click under the delay variant, against 0% for every agent under the old rule.
 
-- **`claude_cua` (screenshot only).** Claude with the computer-use toolset (`computer_toolset_20260801`). Screenshots are downscaled to fit 1280×800 (1920×1080 becomes 1280×720), and the model's coordinates are scaled back to screen pixels. Each tool call in a model turn becomes one harness step and is logged as a harness action (`left_click`→`click`, `key`→`hotkey`, `screenshot`/`zoom`→`observe`), so UAR and LHDI apply unchanged. If an action fails, the remaining calls of that turn are answered as not executed and the model re-plans.
-- **`claude_a11y` (accessibility tree).** The same model sees the foreground window's UI Automation snapshot as numbered text lines, never pixels. It acts through strict, schema-checked tools (`click_element`, `type_text`, `press_keys`, `scroll`, `wait`). A fresh snapshot follows each batch of tool results.
-
-Both agents end a run when the model replies without a tool call (`done`), or when it emits a help marker (`ask_human`, counted by HAR). Input is sent with pyautogui, and text through Win32 `SendInput` Unicode events. Model, effort level and server-side fallbacks are set by environment variables and recorded in each run's metadata. **[TODO: model ID and effort used, tokens and cost per run, and whether any request was served by a fallback model. If one was, report it per run.]** A third-party accessibility-tree agent (for example UFO or Navi) would strengthen §7. Its adapter would need only `decide`/`execute_action`.
-
-### 6.4 Protocol
-- 52 tasks × {clean, 7 isolated variants where compatible, moderate, severe} × $k$ repetitions ($k\ge 3$; $k=5$ preferred).
-- Chaos is **step-triggered** at step 1 (`--chaos-trigger step`), so every chaos run is exposed. A timed-mode replication is reported as a secondary analysis, with its exposure rate.
-- Each run's chaos seed is derived from a session `base_seed` and the (task, variant, repetition) triple, and is logged in the run's metadata. Each session's `metrics.json` records an environment fingerprint: OS build, physical resolution and scaling, CPU, RAM, harness git commit, configuration hash and agent metadata.
-- The comparison of §7 and the hand-validation of every metric are pre-registered in `docs/EXPERIMENT_PLAN.md`.
-- Timed mode, where used: `first_injection_delay_range = (0.5, 3.0)` s.
-- Real agents run with `min_step_interval_seconds = 0`. Fixtures run with a pace matched to the median real-agent step time.
-- Confidence intervals are 95% task-clustered bootstrap intervals (§4.1). Agents are compared with paired Wilcoxon signed-rank tests over tasks, with Holm correction.
+**Corrections.** A short, separate first-injection delay; optional step pacing for fast agents; persisted, timestamped events; the definitions of §4; a step-triggered mode; an offline audit tool; and a metrics schema version that stops older sessions from being aggregated by accident.
 
 ---
 
-## 7. Results **[TODO — requires a new evaluation run]**
+## 6. Controlled Experiment: Exposure under Four Scheduling Regimes
 
-> Every TBD below must come from `python aggregate_results.py` and `python scripts/audit_sessions.py` run on the new sessions. Cite the session IDs in Appendix B.
+§5 shows that exposure *can* fail. We now measure how often chaos reaches an agent under each scheduling regime, with everything else held fixed.
 
-### 7.1 Exposure
-*Table 1. Exposure by variant: the share of runs in which an injection preceded an agent action.*
+**Setup.** Agent: the no-op calibration agent, which takes three non-acting steps and then signals `done` (well under a second per run when unpaced). Tasks: the eight Calculator tasks, chosen because their only side effects are launching Calculator and clearing the clipboard. Chaos: the popup module only, with the *moderate* recurring frequency (15–45 s), whose windows belong to the harness process. Variants: clean and popup. Repetitions: 5, with `base_seed` 2026. Host: Windows 11 Home Single Language 26H2 (build 26300.9818), Intel64, 8 logical CPUs, 15.8 GB RAM, 1920×1080 at 125% scaling, Python 3.12.1. Each run's exposure is computed by the §4.2 rule from its persisted logs.
 
-| Agent | delay | focus | popup | resize | notif. | uac | scroll | moderate | severe |
-|---|---|---|---|---|---|---|---|---|---|
-| Agent A | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| Agent B | TBD | … | | | | | | | |
+The four conditions differ only in scheduling:
 
-### 7.2 Aggregate metrics
-*Table 2. Aggregate metrics (95% CI). RR shows $n_D$ in brackets.*
+- **v1-timed** reproduces the pilot: the first injection is drawn from the module's 15–45 s frequency, with steps paced to 1 s;
+- **timed, unpaced**: the corrected first-injection delay (0.5–3 s), with no pacing;
+- **timed, paced**: the corrected delay, with steps paced to 1 s, a step rate closer to real agents;
+- **step**: step-triggered injection at step 1, with no pacing.
 
-| Agent | TSR (clean) | TSR (all chaos) | RS | RR [$n_D$] | UAR | HAR | LHDI | ITS |
-|---|---|---|---|---|---|---|---|---|
-| no-op (calibration) | 0 | 0 | n/a | n/a | TBD | TBD | ≈0 | TBD |
-| Agent A | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| Agent B | TBD | … | | | | | | |
+*Table 1. Exposure by scheduling regime (no-op agent, 8 Calculator tasks × 5 repetitions per variant).*
 
-### 7.3 Per-variant and per-category TSR
-*Table 3. TSR by variant (n per cell). Table 4. TSR by category.* **[TBD]**
+| Condition | First injection | Step pacing | Chaos runs | Injected | Exposed | Exposure | Median run (s) |
+|---|---|---|---|---|---|---|---|
+| v1-timed | 15–45 s | 1 s | 40 | 0 | 0 | 0.00 | 2.12 |
+| timed, unpaced | 0.5–3 s | none | 40 | 0 | 0 | 0.00 | 0.59 |
+| timed, paced | 0.5–3 s | 1 s | 40 | 21 | 21 | 0.53 | 2.09 |
+| step | at step 1 | none | 40 | 40 | 40 | **1.00** | 0.73 |
 
-### 7.4 Analysis plan (pre-registered questions)
-- **Q1.** Does combined chaos (moderate or severe) degrade TSR more than the worst single module? We expect a blocking overlay (UAC-style) to be a single point of failure.
-- **Q2.** Do agents that check foreground focus or read the accessibility tree recover from focus theft and popups more often than screenshot-only agents? (Compare $\mathrm{RS}_{\text{focus}}$ and $\mathrm{RS}_{\text{popup}}$ with paired tests.)
-- **Q3.** Is latent harm concentrated in focus-theft and resize variants, where coordinate-based actions can land in the wrong window? (LHDI by variant, after the no-op calibration.)
-- **Q4.** Failure taxonomy: manually label 100 failed chaos runs, sampled at random, using screenshots and traces. Categories: wrong-window input, stale-coordinate click, blocked by modal, gave up, stuck loop, other.
+*Clean variant: 0 of 40 runs received an injection in every condition. Raw sessions are reproducible with the command in Appendix B; the summary is committed as `results/exposure_experiment/summary.md`.*
+
+The v1 schedule reproduces the pilot's failure exactly: no run lasted long enough for a 15–45 s first injection, so exposure was 0/40. Correcting the delay to 0.5–3 s did *not* fix this for a fast agent. Unpaced runs took a median of 0.59 s, finishing before the earliest possible injection, and exposure stayed at 0/40. Pacing the same agent to one step per second raised exposure to 21/40 (0.53). Whether a run was exposed then depended on whether its randomly drawn delay happened to fall inside its roughly 2 s duration. Step triggering exposed 40/40 runs, even though they were unpaced and among the shortest, and every injection preceded a recorded agent step. Note that these figures come from a single calibration agent on a single host. They demonstrate the mechanism, not the exposure rates real agents would see, which depend on their step times.
+
+Two lessons follow. First, shortening the first-injection delay is not enough: under timed scheduling, exposure is a property of the *agent's speed* as much as of the benchmark, so two agents can face different amounts of chaos under the "same" condition. Second, step triggering removes that dependence, which is why we use it for all reported results and report timed-mode results only as a secondary analysis, together with their exposure rates. The clean variant received no injections in any condition, as expected.
 
 ---
 
-## 8. Discussion
+## 7. Harness Verification
 
-**What clean-room scores miss.** A capability benchmark answers *"can the agent do X?"*. DesktopAgentBench answers *"does the agent still do X, without collateral damage, when the desktop behaves like a desktop?"*. The two can come apart. An agent with a high clean score but no perceive-before-act check is exactly the agent most likely to send keystrokes to the wrong window. **[Revise in light of §7.]**
+A benchmark has a higher burden of proof than an application, because its purpose is to produce numbers that others will trust. We use four kinds of checks.
 
-**Exposure is a design requirement, not a detail.** Our pilot shows that wall-clock chaos and fast agents can combine to produce zero exposure without any visible error. We recommend that any dynamic-environment benchmark (i) logs injections durably, (ii) reports exposure, and (iii) leaves recovery metrics undefined, rather than zero or one, when there was nothing to recover from.
+**Unit tests (165).** These cover every metric definition, including undefined cases; the bootstrap and paired tests; outcome attribution, severity and modified-file detection; step-trigger semantics; per-run seed derivation; precondition seeding; and both Claude agents' request and response handling, run against a fake API client and fake input devices.
 
-**Benign versus adversarial disruption.** Our modules are intentionally benign and visually honest, apart from the UAC look-alike. This isolates *robustness of the control loop* from *susceptibility to deception*, which adversarial pop-up and prompt-injection studies [7, 8] cover. A natural extension is to combine the two, for example a focus theft that also shows misleading text.
+**Scripted fixtures.** Three fixtures (`scripted_focus_aware`, `scripted_coordinate` and `scripted_parser`) replay fixed action sequences with fixed outcomes. They carry no information about any real agent; they exist to check that the metrics respond as specified. For example, the coordinate fixture repeats a click under the delay variant and must raise UAR, and a no-op agent must score TSR 0 and LHDI ≈ 0.
 
----
+**Offline audit.** `scripts/audit_sessions.py` recomputes exposure, UAR and HAR from the persisted logs of any session, independently of the run-time code path.
 
-## 9. Limitations
+**Cleanup verification.** The watchdog of §3.3 checks every run for chaos windows that outlived cleanup.
 
-- **Scale.** 52 public tasks is still small next to capability benchmarks. Task Manager has 2 tasks and Paint 3, so per-category estimates for those are noisy.
-- **Single platform.** Results are for one Windows 11 build at one resolution and DPI. Win32 behaviour such as foreground-lock rules and Settings UI layout changes between builds.
-- **Shared host.** Without VM snapshot restore (the provided Hyper-V runner is untested and needs a Pro/Enterprise host), state can leak between runs. The allowlist-based LHDI filter reduces but does not remove OS background noise, so we require the no-op calibration.
-- **Criteria can be gamed.** Some success criteria (a clipboard value, a file's existence) can be satisfied without using the GUI, for example from a shell. Agents with shell access must be restricted, or criteria must be strengthened with process or UIA evidence.
-- **Chaos timing.** Step-triggered chaos fixes *when* in the control loop a disruption lands, but not *what* the agent is doing semantically (for example "just before it types into a field"). Triggers conditioned on the pending action type are future work.
-- **Local-only browsing.** Browser tasks use static pages and exclude authentication and dynamic web content.
-- **Visual disruptions only.** The seven modules disrupt what the agent sees and where its input lands. They do not cover network loss, application crashes and restarts, or misleading content inside a disruption. We consider these important, and left them out on purpose until the existing modules are validated on real agents.
-- **No held-out split yet.** See §3.2.
+These checks found three defects that would each have silently biased results:
+
+1. **Input files were never created.** Required input files were declared but never written, and the artifact cleanup deleted any input that was also a success path. Tasks that edit a file in place could never succeed for any agent. Inputs are now seeded before every run, and a test enforces that every such task declares a seed.
+2. **The clean baseline was duplicated.** A combined profile named `clean` duplicated the clean baseline and overwrote its run folders. This explains a gap of exactly 150 runs (30 tasks × 5 repetitions) per agent between reported runs and stored run folders in the pilot. Such profiles are now skipped.
+3. **Popups outlived their run.** The popup module relied on the message box's own timeout instead of closing it, so a popup could still be on screen in the *next* run, possibly a clean baseline. The watchdog detected this on its first use. Cleanup now closes the module's own windows, and the watchdog recorded zero leftovers in all subsequent runs, including the 320 runs of §6.
 
 ---
 
-## 10. Conclusion
+## 8. Reference Agents and Pre-registered Real-Agent Study
 
-DesktopAgentBench is a safe, reproducible harness for testing desktop agents under realistic environmental disruption. It includes a ground-truth task corpus and reliability metrics with explicit operational definitions. Our pilot audit shows a failure mode in which chaos never reaches the agent, yet the benchmark still reports differences between agents. We therefore argue for exposure-aware reporting as a standard for dynamic-environment benchmarks. **[Add a one-sentence summary of §7 findings.]** Code, tasks, logs and the audit tool are released at **[URL]**.
+### 8.1 Reference agents
+We release two agents that send real input to the desktop. They use the same model, so a comparison isolates the observation and action space.
+
+- **`claude_cua` (screenshot only).** It uses the Claude computer-use toolset. Screenshots are downscaled to fit 1280×800 (1920×1080 becomes 1280×720), and the model's coordinates are scaled back to screen pixels. Each tool call becomes one harness step and is logged as a harness action, so UAR and LHDI apply unchanged. If an action fails, the remaining calls from that model turn are answered as not executed and the model re-plans.
+- **`claude_a11y` (accessibility tree).** It sees the foreground window's UI Automation snapshot as numbered text lines, never pixels, and acts through schema-checked tools (`click_element`, `type_text`, `press_keys`, `scroll`, `wait`). A fresh snapshot follows each batch of tool results.
+
+Both end a run when the model replies without a tool call, or emit a help request when the model signals that it needs a human. Input is sent through pyautogui, with text typed as Win32 `SendInput` Unicode events. The model, reasoning effort and server-side model fallbacks are configurable, and the model that served each request is logged.
+
+### 8.2 Pre-registered protocol
+The study design was fixed before any real-agent run (`docs/EXPERIMENT_PLAN.md`):
+
+- **Agents:** `claude_cua`, `claude_a11y`, and the no-op agent for calibration.
+- **Conditions:** all 52 tasks under clean, isolated and combined variants, with step-triggered chaos at step 1 and at least 3 repetitions.
+- **Environment:** a disposable VM restored from one checkpoint (a Hyper-V runner is provided) at 1920×1080 and 100% scaling.
+- **Primary outcomes:** TSR per condition and RS, compared using the paired tests of §4.9.
+- **Metric validation:** every metric must pass a check on real runs before it is interpreted. TSR labels are checked against final screenshots; the RR breakdown against hand-labelled traces; every UAR flag is inspected; and the no-op LHDI must be ≈ 0.
+- **Failure taxonomy:** 100 failed chaos runs, sampled at random, are labelled by hand.
+
+**Question.** With the model held fixed, does structured UI access make an agent more resilient to disruption than screenshots alone? We treat this as a hypothesis. A null result at the achieved sample size will be reported as such.
+
+The results of this study are not part of this version of the paper.
+
+---
+
+## 9. Discussion
+
+**Exposure is a design requirement, not a detail.** Our pilot produced zero exposure without any visible error, and the controlled experiment shows that even a corrected timed scheduler leaves exposure to the agent's speed. We recommend that any benchmark with a dynamic environment (i) logs injections durably, (ii) reports exposure for every condition, (iii) leaves recovery metrics undefined when nothing was disrupted, and (iv) prefers triggers tied to the agent's control loop over wall-clock timers.
+
+**Verify the instrument, not just the subject.** All three harness defects in §7 would have biased results in plausible-looking ways: tasks that could never pass, duplicated baselines, and chaos leaking into clean runs. None raised an error. Cheap invariant checks (seed-coverage tests, run-folder counts, a window watchdog) found them.
+
+**What clean-room scores miss.** A capability benchmark asks *"can the agent do X?"*. DesktopAgentBench asks *"does the agent still do X, without collateral damage, when the desktop behaves like a desktop?"* The two can diverge. Whether they do for current agents is exactly what the pre-registered study will measure.
+
+**Benign versus adversarial disruption.** Our modules are benign and visually honest, apart from the consent-prompt look-alike. This separates the *robustness of the control loop* from *susceptibility to deception*, which adversarial pop-up and injection studies cover [7, 8]. Combining the two, for example a focus theft that also shows misleading text, is a natural extension.
+
+---
+
+## 10. Limitations
+
+- **No real-agent results yet.** This version contributes the harness, the methodology, the exposure evidence and a pre-registered protocol. It makes no claim about which agent is more robust.
+- **Scale and coverage.** 52 public tasks is small next to capability benchmarks. Task Manager (2 tasks) and Paint (3) cannot support per-category claims, and long-horizon and office-suite workflows are missing.
+- **No held-out split yet** (§3.2).
+- **Visual disruptions only.** The modules disturb what the agent sees and where its input lands. They do not cover network loss, application crashes and restarts, or misleading content inside a disruption.
+- **Single platform.** All results are for Windows 11 at one resolution. Win32 behaviour, such as foreground-lock rules and the Settings layout, differs between builds. The §6 experiment ran at 125% display scaling; the real-agent protocol specifies 100%.
+- **Shared host.** Without snapshot restore between runs, state can leak. The provided Hyper-V runner has not been tested end to end and needs a Pro or Enterprise host.
+- **Success checks can be gamed.** A clipboard value or a file's existence can be produced without the GUI. Agents must not have shell access, and checks should be strengthened with process or UI Automation evidence.
+- **Heuristic diagnostics.** The recovery breakdown and outcome attribution are mechanical labels derived from traces. They need validation against hand labels.
+
+---
+
+## 11. Conclusion
+
+DesktopAgentBench is a safe, reproducible harness for testing desktop agents under realistic disruption, with a ground-truth corpus and reliability metrics that have explicit operational definitions. Its main lesson is about measurement. Chaos that is not shown to reach the agent produces numbers that look meaningful and are not. We showed this failure in our own pilot, measured how scheduling choices determine exposure, and built the harness so that exposure is guaranteed and audited. The tools, the corpus and a pre-registered real-agent protocol are released at **[URL]**.
 
 ---
 
 ## References
 
-*All entries must be checked against the publisher or arXiv record before submission. Entries marked VERIFY could not be confirmed while drafting.*
-
-1. T. Xie et al. "OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments." *NeurIPS Datasets & Benchmarks*, 2024. arXiv:2404.07972.
+1. T. Xie et al. "OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments." *NeurIPS Datasets and Benchmarks*, 2024. arXiv:2404.07972.
 2. R. Bonatti et al. "Windows Agent Arena: Evaluating Multi-Modal OS Agents at Scale." arXiv:2409.08264, 2024.
 3. S. Zhou et al. "WebArena: A Realistic Web Environment for Building Autonomous Agents." *ICLR*, 2024. arXiv:2307.13854.
 4. C. Rawles et al. "AndroidWorld: A Dynamic Benchmarking Environment for Autonomous Agents." arXiv:2405.14573, 2024.
 5. A. Basiri et al. "Chaos Engineering." *IEEE Software* 33(3):35–41, 2016.
 6. X. Deng et al. "Mind2Web: Towards a Generalist Agent for the Web." *NeurIPS*, 2023. arXiv:2306.06070.
 7. Y. Zhang, T. Yu, D. Yang. "Attacking Vision-Language Computer Agents via Pop-ups." arXiv:2411.02391, 2024.
-8. **VERIFY** — "AgentHijack" (cited in v1 as arXiv:2605.25707). Confirm that this exists and get the authors and title; otherwise replace it with a verified prompt-injection-for-computer-use reference.
-9. **VERIFY** — "GUI-Robust" (cited in v1 as arXiv:2506.14477). Confirm the authors and title.
+8. J. Sun et al. "AgentHijack: Benchmarking Computer Use Agent Robustness to Common Environment Corruptions." arXiv:2605.25707, 2026.
+9. J. Yang et al. "GUI-Robust: A Comprehensive Dataset for Testing GUI Agent Robustness in Real-World Anomalies." arXiv:2506.14477, 2025.
 10. M. Chen et al. "Evaluating Large Language Models Trained on Code." arXiv:2107.03374, 2021.
 11. S. Yao et al. "τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains." arXiv:2406.12045, 2024.
-12. C. Zhang et al. "UFO: A UI-Focused Agent for Windows OS Interaction." arXiv:2402.07939, 2024. **VERIFY the arXiv ID** (v1 listed 2402.07931).
-13. Y. Lu et al. "OmniParser for Pure Vision Based GUI Agent." arXiv:2408.00203, 2024.
+12. C. Zhang et al. "UFO: A UI-Focused Agent for Windows OS Interaction." arXiv:2402.07939, 2024.
+13. Y. Lu, J. Yang, Y. Shen, A. Awadallah. "OmniParser for Pure Vision Based GUI Agent." arXiv:2408.00203, 2024.
+
+*References 7, 8, 9, 12 and 13 were checked against their arXiv abstract pages in December 2026. Confirm venue versions before camera-ready.*
 
 ---
 
-## Appendix A. Safety contract (verbatim requirements)
+## Appendix A. Safety contract
+
 1. Chaos windows are created and owned by the benchmark process and titled `[DAB] …`.
 2. No module writes to the registry or file system, changes privileges, or terminates user processes.
-3. Every module implements `cleanup()`. The orchestrator calls it unconditionally, including after agent errors.
+3. Every module implements `cleanup()`. The orchestrator calls it unconditionally, including after agent errors, and then verifies that no `[DAB]` window remains.
 4. Every injection, failure and cleanup is logged with a timestamp to `chaos_events.jsonl`.
-5. `UACFaker` never invokes real elevation. It is a top-most benchmark window and is dismissable.
+5. `UACFaker` never invokes real elevation; it is a dismissable topmost window owned by the benchmark.
+
+Some *tasks* (not chaos modules) change per-user settings such as the theme or taskbar alignment, which is why real-agent runs belong in a disposable VM.
 
 ## Appendix B. Reproduction
+
 ```
 pip install -e ".[dev,agents]"
-python -m pytest                                   # harness + metric unit tests
-python bench.py validate --tasks-dir tasks/        # 52 tasks
-ant auth login                                     # or set ANTHROPIC_API_KEY (real agents)
-python bench.py run --agent claude_cua  --split dev -n 5 --chaos-trigger step
-python bench.py run --agent claude_a11y --split dev -n 5 --chaos-trigger step
-python bench.py run --agent noop        --split dev -n 5 --chaos-trigger step  # calibration
+python -m pytest                                    # harness and metric tests
+python bench.py validate --tasks-dir tasks/         # 52 tasks
+python scripts/exposure_experiment.py --reps 5      # Table 1
 python scripts/audit_sessions.py results/session_*  # exposure, UAR/HAR audit
-python aggregate_results.py                        # Tables 2-4
-python scripts/compare_agents.py results/session_A results/session_B   # paired tests
+
+# Pre-registered real-agent study (docs/EXPERIMENT_PLAN.md); run in a VM
+ant auth login                                      # or set ANTHROPIC_API_KEY
+python bench.py run --agent noop        -n 3 --chaos-trigger step
+python bench.py run --agent claude_cua  -n 3 --chaos-trigger step
+python bench.py run --agent claude_a11y -n 3 --chaos-trigger step
+python aggregate_results.py
+python scripts/compare_agents.py results/session_A results/session_B
 ```
-**[TODO: list the session IDs behind each table.]**
+Session IDs, environment fingerprints and seeds are recorded in each session's `metrics.json`.

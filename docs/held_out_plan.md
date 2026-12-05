@@ -1,6 +1,8 @@
 # DesktopAgentBench — Held-Out Evaluation Plan
 
-To prevent agents from overfitting to the public development set, DesktopAgentBench incorporates a private, held-out evaluation set (`tasks/held_out/`). This document outlines the methodology, structure, criteria, and execution protocols for the held-out task corpus.
+> **Status (2026-12-05): planned, not built.** No held-out tasks exist yet; all 52 tasks are public (`tasks/dev/`). This document describes the intended design. Until held-out tasks exist, all results are dev-set results (paper §3.2).
+
+To prevent agents from overfitting to the public development set, DesktopAgentBench will use a private, held-out evaluation set (`tasks/held_out/`, git-ignored). This document outlines the methodology, structure, criteria, and execution protocols for the held-out task corpus.
 
 ## 1. Purpose of the Held-Out Split
 
