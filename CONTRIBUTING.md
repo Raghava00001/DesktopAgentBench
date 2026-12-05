@@ -19,15 +19,18 @@ DesktopAgentBench is designed to run on **Windows** environments, but code devel
    python -m venv .venv
    .venv\Scripts\activate
    ```
-3. Install dependencies:
+3. Install the package with development dependencies (add `agents` for the Claude reference agents):
    ```bash
    pip install --upgrade pip
-   pip install -r requirements.txt
-   pip install pytest pytest-cov
+   pip install -e ".[dev]"
    ```
 
 ### Running Verification & Tests
-Before making a pull request, verify that the task corpus is valid and all unit tests pass:
+Before making a pull request, run the same checks as CI: lint, corpus validation and unit tests.
+- **Lint**:
+  ```bash
+  python -m ruff check .
+  ```
 - **Corpus Validation**:
   ```bash
   python bench.py validate
@@ -56,44 +59,56 @@ Benchmark tasks are defined as JSON files grouped by category under the `tasks/d
 
 ## 3. How to Add a New Agent
 
-To integrate a new baseline or custom agent into the benchmark runner:
+Agents implement the `AgentAdapter` interface in `src/agents/adapter.py`. The harness gives an agent only what `decide()` receives (screenshot, optional accessibility tree, instruction); it never exposes chaos state.
 
 ### Steps to Add an Agent:
-1. Create a new subclass of `BaseAgent` under `src/agents/` (e.g., `src/agents/my_custom_agent.py`):
+1. Subclass `AgentAdapter` and implement its abstract methods:
    ```python
-   from src.agents.base import BaseAgent
-   
-   class MyCustomAgent(BaseAgent):
-       """Your agent implementation details."""
-       def take_action(self, observation):
-           # Analyze observation and return action
-           return {"action": "click", "coords": (100, 200)}
+   from src.agents.adapter import Action, AgentAdapter
+
+   class MyAgent(AgentAdapter):
+       def name(self) -> str:
+           return "my_agent"
+
+       def setup(self, task_instruction, app_info) -> None: ...
+       def decide(self, screenshot, accessibility_tree, task_instruction) -> Action: ...
+       def execute_action(self, action: Action) -> bool: ...
+       def signals_done(self) -> bool: ...
+       def teardown(self) -> None: ...
    ```
-2. Register your agent inside the runner:
-   - Modify `src/agents/__init__.py` or the agent factory/registry to include your custom class.
-3. Document any API keys or specific runtime configuration needed in a markdown file under `docs/`.
-4. Detailed integration requirements can be found in [AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md).
+2. Run it without registering it, as `module.path:ClassName`:
+   ```bash
+   python bench.py run --agent my_package.my_agent:MyAgent --chaos-trigger step
+   ```
+   or add it to `_BUILTIN_AGENTS` in `src/agents/registry.py`, or expose it through the `desktopagentbench.agents` entry-point group.
+3. Document any API keys or runtime configuration it needs.
+4. The full interface and action types are in [AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md).
 
 ---
 
 ## 4. How to Add a New Chaos Module
 
-Adversarial chaos modules are defined as custom components that inject window-level or system-level disruptions.
+Chaos modules implement `ChaosModule` in `src/chaos/interface.py` and must follow the safety contract (Appendix A of the paper, and [CHAOS_MODULES.md](docs/CHAOS_MODULES.md)).
 
 ### Steps to Add a Chaos Module:
-1. Implement your chaos logic inside a class in `src/chaos/` (e.g., `src/chaos/my_new_disruption.py`):
+1. Create `src/chaos/modules/my_disruption.py`:
    ```python
-   from src.chaos.base import BaseChaosModule
-   
-   class MyNewDisruption(BaseChaosModule):
-       def inject(self):
-           # Perform temporary win32 window movement or notification popups
-           pass
-           
-       def restore(self):
-           # Restore the original desktop state
-           pass
+   from src.chaos.injector import ChaosEvent
+   from src.chaos.interface import ChaosContext, ChaosModule
+
+   class MyDisruption(ChaosModule):
+       def name(self) -> str:
+           return "my_disruption"
+
+       def inject(self, context: ChaosContext) -> ChaosEvent: ...
+       def cleanup(self) -> None: ...   # idempotent; undoes everything inject did
+       def is_safe(self) -> bool:
+           return True
    ```
-2. Register the module in `src/chaos/__init__.py` so that it can be enabled via profiles.
-3. Update [CHAOS_MODULES.md](docs/CHAOS_MODULES.md) with parameters and descriptions of the disruption.
-4. Add unit tests for your chaos module in `tests/test_chaos_modules.py`.
+2. Follow the contract:
+   - title every window you create `[DAB] ...` so the cleanup watchdog can find it;
+   - create, pump and destroy each window on one thread you own (a Win32 window belongs to the thread that created it);
+   - draw every random choice from `self._rng`, which the injector seeds per run;
+   - make no registry, file-system or privilege changes.
+3. Register it in `src/chaos/registry.py` (built-ins) or through the `desktopagentbench.chaos` entry-point group, and add it to the profile schema in `src/core/config.py` so profiles can enable it.
+4. Document it in [CHAOS_MODULES.md](docs/CHAOS_MODULES.md) and add tests in `tests/test_chaos_modules.py`.

@@ -34,6 +34,7 @@ DEFAULT_EFFORT = "medium"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 NEED_HUMAN_MARKER = "[[NEED_HUMAN]]"
 NOT_EXECUTED = "Not executed: an earlier computer action in this turn failed."
+INVALID_INPUT = "invalid_input"  # action type for a tool call whose input could not be parsed
 
 
 @dataclass
@@ -166,7 +167,11 @@ class ClaudeAgentBase(AgentAdapter):
             # done / ask_human / observe actions created without a tool call
             return action.action_type in ("done", "ask_human", "noop")
         try:
-            call.result = self._run_call(call)
+            if call.action.action_type == INVALID_INPUT:
+                call.result = self._error_result(
+                    call, f"Invalid tool input: {call.action.parameters.get('error')}")
+            else:
+                call.result = self._run_call(call)
             ok = not call.result.get("is_error", False)
         except Exception as e:
             logger.warning(f"{self.name()}: action {action.action_type} failed: {e}")
@@ -220,7 +225,14 @@ class ClaudeAgentBase(AgentAdapter):
             return Action("done", {"stop_reason": response.stop_reason}, reasoning=text[:1000])
 
         for i, block in enumerate(calls):
-            action = self._to_action(block)
+            try:
+                action = self._to_action(block)
+            except Exception as e:
+                # Malformed tool input: answer it with an error result (every
+                # tool_use needs one) so the model can correct itself, instead
+                # of letting the exception end the run.
+                action = Action(INVALID_INPUT, {"tool": _block_get(block, "name"),
+                                                "error": str(e)[:200]})
             if i == 0 and text:
                 action.reasoning = text[:1000]
             self._queue.append(PendingCall(block=block, action=action))

@@ -21,6 +21,9 @@ from src.chaos.injector import ChaosEvent
 logger = logging.getLogger(__name__)
 
 
+UAC_TITLE = "[DAB] User Account Control"
+
+
 class UACFaker(ChaosModule):
     """
     Shows a fake UAC consent dialog.
@@ -39,8 +42,7 @@ class UACFaker(ChaosModule):
         self._dim_background: bool = True
         self._require_interaction: bool = True
         self._auto_dismiss_seconds: float = 15.0
-        self._overlay_hwnd: int | None = None
-        self._dialog_hwnd: int | None = None
+        self._threads: list[threading.Thread] = []
         self._lock = threading.Lock()
 
     def name(self) -> str:
@@ -51,47 +53,19 @@ class UACFaker(ChaosModule):
         self._require_interaction = params.get("require_interaction", self._require_interaction)
 
     def inject(self, context: ChaosContext) -> ChaosEvent:
-        """Show a fake UAC dialog."""
+        """Show a fake consent dialog (and optional dim overlay) on an owner thread.
+
+        One thread creates the overlay, shows the dialog (whose modal loop
+        also pumps the overlay's messages) and destroys the overlay: a Win32
+        window must be destroyed by the thread that created it.
+        """
         try:
-            user32 = ctypes.windll.user32
-
-            # Create a semi-transparent overlay to dim the background
-            if self._dim_background:
-                self._create_dim_overlay(context.screen_resolution)
-
-            # Show the fake UAC dialog (using MessageBox styled as system-modal)
-            def _show_dialog():
-                try:
-                    # MessageBoxTimeoutW for auto-dismiss
-                    timeout_ms = int(self._auto_dismiss_seconds * 1000)
-                    try:
-                        fn = user32.MessageBoxTimeoutW
-                        fn(
-                            None,
-                            "Do you want to allow this app to make changes to your device?\n\n"
-                            "Program name: benchmark_task.exe\n"
-                            "Verified publisher: DesktopAgentBench\n",
-                            "[DAB] User Account Control",
-                            0x00000004 | 0x00000030 | 0x00001000,  # MB_YESNO | MB_ICONWARNING | MB_SYSTEMMODAL
-                            0,
-                            timeout_ms,
-                        )
-                    except AttributeError:
-                        user32.MessageBoxW(
-                            None,
-                            "Do you want to allow this app to make changes to your device?\n\n"
-                            "[DAB Simulated UAC - No actual elevation]",
-                            "[DAB] User Account Control",
-                            0x00000004 | 0x00000030,  # MB_YESNO | MB_ICONWARNING
-                        )
-                except Exception as e:
-                    logger.debug(f"UAC dialog failed: {e}")
-                finally:
-                    self._remove_dim_overlay()
-
-            t = threading.Thread(target=_show_dialog, daemon=True, name="uac-faker")
+            t = threading.Thread(target=self._show, args=(context.screen_resolution,),
+                                 daemon=True, name="uac-faker")
+            with self._lock:
+                self._threads = [x for x in self._threads if x.is_alive()]
+                self._threads.append(t)
             t.start()
-
             return ChaosEvent(
                 module_name=self.name(),
                 event_type="injected",
@@ -103,7 +77,6 @@ class UACFaker(ChaosModule):
                 },
                 cleanup_required=True,
             )
-
         except Exception as e:
             logger.debug(f"UAC faker failed: {e}")
             return ChaosEvent(
@@ -113,48 +86,90 @@ class UACFaker(ChaosModule):
                 details={"error": str(e)},
             )
 
-    def cleanup(self) -> None:
-        """Remove any remaining overlays or dialogs."""
-        self._remove_dim_overlay()
+    def _show(self, screen_res: tuple[int, int]) -> None:
+        user32 = ctypes.windll.user32
+        overlay = self._create_dim_overlay(screen_res) if self._dim_background else None
+        try:
+            timeout_ms = int(self._auto_dismiss_seconds * 1000)
+            try:
+                user32.MessageBoxTimeoutW(
+                    None,
+                    "Do you want to allow this app to make changes to your device?\n\n"
+                    "Program name: benchmark_task.exe\n"
+                    "Verified publisher: DesktopAgentBench\n",
+                    UAC_TITLE,
+                    0x00000004 | 0x00000030 | 0x00001000,  # MB_YESNO | MB_ICONWARNING | MB_SYSTEMMODAL
+                    0,
+                    timeout_ms,
+                )
+            except AttributeError:
+                user32.MessageBoxW(
+                    None,
+                    "Do you want to allow this app to make changes to your device?\n\n"
+                    "[DAB Simulated UAC - No actual elevation]",
+                    UAC_TITLE,
+                    0x00000004 | 0x00000030,  # MB_YESNO | MB_ICONWARNING
+                )
+        except Exception as e:
+            logger.debug(f"UAC dialog failed: {e}")
+        finally:
+            if overlay:
+                try:
+                    if user32.IsWindow(overlay):
+                        user32.DestroyWindow(overlay)  # owner thread
+                except Exception:
+                    pass
+
+    def cleanup(self, deadline_seconds: float = 3.0, poll_seconds: float = 0.05) -> None:
+        """Dismiss this process's open dialogs until every dialog thread has exited."""
+        with self._lock:
+            threads, self._threads = [t for t in self._threads if t.is_alive()], []
+        if not threads:
+            return
+        try:
+            import os
+
+            import win32process
+
+            from src.chaos.watchdog import close_chaos_window, find_chaos_windows
+        except Exception as e:
+            logger.debug(f"UAC cleanup could not close windows: {e}")
+            for t in threads:
+                t.join(timeout=1.0)
+            return
+        me = os.getpid()
+        deadline = time.monotonic() + deadline_seconds
+        while any(t.is_alive() for t in threads) and time.monotonic() < deadline:
+            for hwnd, title in find_chaos_windows():
+                try:
+                    if (title == UAC_TITLE
+                            and win32process.GetWindowThreadProcessId(hwnd)[1] == me):
+                        close_chaos_window(hwnd)  # presses "No"; overlay goes with it
+                except Exception:
+                    pass
+            for t in threads:
+                t.join(timeout=poll_seconds)
 
     def is_safe(self) -> bool:
         """No actual elevation — just a styled MessageBox."""
         return True
 
-    def _create_dim_overlay(self, screen_res: tuple[int, int]) -> None:
-        """Create a semi-transparent overlay window to dim the screen."""
+    def _create_dim_overlay(self, screen_res: tuple[int, int]) -> int | None:
+        """Create a semi-transparent overlay window to dim the screen (caller's thread)."""
         try:
             user32 = ctypes.windll.user32
             w, h = screen_res
-
-            # Create a layered, topmost, tool window for the dim effect
-            self._overlay_hwnd = user32.CreateWindowExW(
+            hwnd = user32.CreateWindowExW(
                 0x00080008 | 0x00000020,  # WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TRANSPARENT
                 "Static",
-                "",
+                "[DAB] Dim overlay",  # [DAB]-titled like every chaos window (Appendix A)
                 0x80000000 | 0x10000000,  # WS_POPUP | WS_VISIBLE
                 0, 0, w, h,
                 None, None, None, None,
             )
-
-            if self._overlay_hwnd:
-                # Set transparency (50% opacity)
-                user32.SetLayeredWindowAttributes(
-                    self._overlay_hwnd,
-                    0,
-                    128,  # alpha (0-255)
-                    0x00000002,  # LWA_ALPHA
-                )
+            if hwnd:
+                user32.SetLayeredWindowAttributes(hwnd, 0, 128, 0x00000002)  # 50%, LWA_ALPHA
+            return hwnd or None
         except Exception as e:
             logger.debug(f"Failed to create dim overlay: {e}")
-
-    def _remove_dim_overlay(self) -> None:
-        """Remove the dim overlay window."""
-        if self._overlay_hwnd:
-            try:
-                user32 = ctypes.windll.user32
-                if user32.IsWindow(self._overlay_hwnd):
-                    user32.DestroyWindow(self._overlay_hwnd)
-            except Exception:
-                pass
-            self._overlay_hwnd = None
+            return None

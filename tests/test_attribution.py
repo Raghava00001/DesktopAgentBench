@@ -109,7 +109,7 @@ def test_sweep_closes_leftover_chaos_windows(monkeypatch):
     import win32gui
     monkeypatch.setattr(win32gui, "PostMessage", lambda h, m, a, b: posted.append((h, m)))
     assert wd.sweep_chaos_windows() == 1
-    assert posted == [(11, wd.WM_CLOSE)]
+    assert posted == [(11, wd.WM_CLOSE), (11, wd.WM_COMMAND)]  # close, or press "No"
     monkeypatch.setattr(wd, "find_chaos_windows", lambda: [])
     assert wd.sweep_chaos_windows() == 0
 
@@ -140,7 +140,7 @@ def test_popup_cleanup_closes_its_own_windows(monkeypatch):
 
     monkeypatch.setattr(win32gui, "PostMessage", fake_post)
     mod.cleanup()
-    assert closed == [21]  # only windows owned by this process
+    assert set(closed) == {21}  # only windows owned by this process
     assert not t.is_alive()
 
 
@@ -176,5 +176,5 @@ def test_popup_cleanup_waits_for_a_window_that_appears_late(monkeypatch):
 
     monkeypatch.setattr(win32gui, "PostMessage", fake_post)
     mod.cleanup(poll_seconds=0.01)
-    assert closed == [31]
+    assert set(closed) == {31}
     assert not t.is_alive()

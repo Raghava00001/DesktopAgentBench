@@ -189,7 +189,7 @@ class Reporter:
                 lines.append("| Variant | Value |")
                 lines.append("|---------|-------|")
                 for v, val in sorted(m.per_variant.items()):
-                    lines.append(f"| {v} | {val:.4f} |")
+                    lines.append(f"| {v} | {fmt_metric(val)} |")
                 lines.append("")
 
         # Environment fingerprint

@@ -35,7 +35,9 @@ class ChaosScheduler:
     """
 
     def __init__(self, seed: int | None = None, jitter_pct: float = 20.0) -> None:
+        self._seed = seed
         self._rng = random.Random(seed)
+        self._rng_lock = threading.Lock()  # draws happen on timer threads too
         self._jitter_pct = jitter_pct
         self._timers: list[threading.Timer] = []
         self._events: list[ScheduledEvent] = []
@@ -47,7 +49,7 @@ class ChaosScheduler:
     @property
     def actual_seed(self) -> int | None:
         """Return the seed used for reproducibility logging."""
-        return getattr(self._rng, "_seed", None)
+        return self._seed
 
     def schedule_recurring(
         self,
@@ -159,6 +161,7 @@ class ChaosScheduler:
         """
         Generate a random delay within frequency_range, plus jitter.
         """
-        base = self._rng.uniform(frequency_range[0], frequency_range[1])
-        jitter = base * (self._jitter_pct / 100.0)
-        return max(0.1, base + self._rng.uniform(-jitter, jitter))
+        with self._rng_lock:
+            base = self._rng.uniform(frequency_range[0], frequency_range[1])
+            jitter = base * (self._jitter_pct / 100.0)
+            return max(0.1, base + self._rng.uniform(-jitter, jitter))

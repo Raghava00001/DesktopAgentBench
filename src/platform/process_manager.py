@@ -53,7 +53,9 @@ class ProcessManager:
             ManagedProcess record.
         """
         if isinstance(command, str):
-            command_list = command.split()
+            import shlex
+            # posix=False keeps Windows backslashes and quoted paths with spaces intact.
+            command_list = [c.strip('"') for c in shlex.split(command, posix=False)]
         else:
             command_list = list(command)
 
@@ -132,6 +134,56 @@ class ProcessManager:
         """Get the PID of a managed process."""
         managed = self._processes.get(name)
         return managed.pid if managed else None
+
+    # Image names an app's launcher may leave running. Packaged apps hand off
+    # to another process (calc.exe starts CalculatorApp.exe and exits), so
+    # terminating the launched PID does not close them.
+    APP_PROCESS_NAMES: dict[str, tuple[str, ...]] = {
+        "calc.exe": ("calc.exe", "CalculatorApp.exe"),
+        "notepad.exe": ("notepad.exe",),
+        "mspaint.exe": ("mspaint.exe",),
+        "msedge.exe": ("msedge.exe",),
+        "taskmgr.exe": ("taskmgr.exe",),
+        "explorer.exe": (),  # the Windows shell: never closed by the harness
+    }
+
+    @staticmethod
+    def running_pids(image_names: tuple[str, ...] | list[str]) -> dict[str, set[int]]:
+        """PIDs currently running for each image name (case-insensitive)."""
+        import psutil
+        wanted = {n.lower(): n for n in image_names}
+        out: dict[str, set[int]] = {n: set() for n in image_names}
+        for proc in psutil.process_iter(["name", "pid"]):
+            name = (proc.info.get("name") or "").lower()
+            if name in wanted:
+                out[wanted[name]].add(proc.info["pid"])
+        return out
+
+    def snapshot_app_processes(self, apps: list[str]) -> dict[str, set[int]]:
+        """Before launching: which of the apps' processes are already running."""
+        names = [n for a in apps for n in self.APP_PROCESS_NAMES.get(a.lower(), (a,))]
+        return self.running_pids(names) if names else {}
+
+    def close_new_app_processes(self, before: dict[str, set[int]]) -> int:
+        """Close processes the run started, for image names that were not running before.
+
+        Conservative: if any process of a name was already running (for example
+        the user's own browser), no process of that name is touched, since new
+        PIDs could belong to the user's instance.
+        """
+        import psutil
+        closed = 0
+        now = self.running_pids(list(before))
+        for name, pids in now.items():
+            if before.get(name):
+                continue
+            for pid in pids:
+                try:
+                    psutil.Process(pid).kill()
+                    closed += 1
+                except Exception:
+                    pass
+        return closed
 
     def kill_by_name(self, process_name: str) -> bool:
         """Kill a process by its executable name using taskkill."""

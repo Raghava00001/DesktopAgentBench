@@ -29,7 +29,7 @@ Each metric comes with confidence intervals and the share of runs that were actu
 - Designed 7 safe, reversible chaos modules: pop-ups, focus theft, rendering delays, window resizing, simulated consent prompts, notifications and hidden scrollbars. A step-triggered mode injects disruption at a chosen point in the agent's control loop, so every disrupted run is exposed by design.
 - Implemented 7 reliability metrics: task success, robustness, recovery, unrecoverable actions, human assistance, latent harm and throughput. They come with task-clustered bootstrap confidence intervals and paired Wilcoxon tests with Holm correction.
 - Audited my own pilot evaluation and found that disruptions had never reached the agents and the baselines were scripted. I withdrew the results, redesigned the metrics to be exposure-aware, and documented the failure mode as a methodological contribution.
-- Integrated two reference agents on the Claude API, one working from screenshots and one from the accessibility tree, plus JSONL event logging and an offline audit tool for reproducibility. The suite has 171 unit tests.
+- Integrated two reference agents on the Claude API, one working from screenshots and one from the accessibility tree, plus JSONL event logging and an offline audit tool for reproducibility. The suite has 200 unit tests.
 
 Shorter version (3 bullets):
 

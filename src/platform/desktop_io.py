@@ -121,7 +121,7 @@ class DesktopIO:
 
     def capture(self) -> Image.Image:
         from PIL import ImageGrab
-        grab = getattr(ImageGrab.grab, "__wrapped__", ImageGrab.grab)  # bypass bench cache
+        grab = ImageGrab.grab
         return grab()
 
     def screen_size(self) -> tuple[int, int]:

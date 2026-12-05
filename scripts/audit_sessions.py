@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.core.evaluator import (  # noqa: E402
+    HELP_REQUEST_ACTION_TYPES,
     _detect_disruption,
     _detect_human_assistance,
     _detect_unrecoverable,
@@ -53,7 +54,8 @@ def audit_session(session: Path, max_steps: dict[str, int]) -> dict:
         events = [ChaosEventRecord(**e) for e in _load_jsonl(run / "chaos_events.jsonl")]
         durations.append(float(meta.get("total_seconds", 0.0)))
 
-        done = bool(steps) and steps[-1].action_type == "done"
+        # A run the agent ended itself (done, or a help request) did not time out.
+        done = bool(steps) and steps[-1].action_type in ({"done"} | HELP_REQUEST_ACTION_TYPES)
         task_max = max_steps.get(meta.get("task_id", ""), 20)
         timed_out = not done and len(steps) < task_max
 

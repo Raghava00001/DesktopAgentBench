@@ -24,6 +24,41 @@ from src.platform.win32_utils import (
 
 logger = logging.getLogger(__name__)
 
+# How each task app's main window is recognised on Windows 11. Matching on a
+# bare substring of the app id fails for some apps ("msedge" never appears in
+# an Edge title) and can pick an unrelated window (an editor showing
+# "notepad_001.json"), so match how the title *ends* and, where the title is
+# not distinctive, the window class.
+APP_WINDOWS: dict[str, dict[str, tuple[str, ...]]] = {
+    "notepad":  {"suffixes": ("Notepad",), "classes": ("Notepad",)},
+    "calc":     {"suffixes": ("Calculator",), "classes": ()},
+    "paint":    {"suffixes": ("Paint",), "classes": ("MSPaintApp",)},
+    "settings": {"suffixes": ("Settings",), "classes": ()},
+    "explorer": {"suffixes": ("File Explorer",), "classes": ("CabinetWClass",)},
+    "msedge":   {"suffixes": ("Microsoft Edge",), "classes": ()},
+    "taskmgr":  {"suffixes": ("Task Manager",), "classes": ("TaskManagerWindow",)},
+}
+
+# Zero-width and non-breaking characters some apps put in titles
+# (Edge writes "Microsoft​ Edge").
+_INVISIBLE = dict.fromkeys(map(ord, "​‌‍⁠﻿"), None)
+
+
+def normalise_title(title: str) -> str:
+    return " ".join(title.translate(_INVISIBLE).replace(" ", " ").split())
+
+
+def matches_app(app: str, title: str, class_name: str) -> bool:
+    """True if a window with this title/class is the main window of `app`."""
+    spec = APP_WINDOWS.get(app.lower())
+    if spec is None:
+        return app.lower() in title.lower()
+    t = normalise_title(title).lower()
+    if any(t == s.lower() or t.endswith(" - " + s.lower()) or t.endswith(" " + s.lower())
+           for s in spec["suffixes"]):
+        return True
+    return class_name in spec["classes"]
+
 
 class WindowManager:
     """Manages window discovery and manipulation for benchmark tasks."""
@@ -64,6 +99,28 @@ class WindowManager:
                     return windows[0]
 
         return None
+
+    def find_task_window(self, app: str) -> WindowInfo | None:
+        """Find the main window of a task app (see APP_WINDOWS); largest match wins."""
+        matches = [w for w in self.get_all_visible_windows()
+                   if matches_app(app, w.title, w.class_name)]
+        if not matches:
+            return None
+        matches.sort(key=lambda w: w.rect.width * w.rect.height, reverse=True)
+        return matches[0]
+
+    def wait_for_task_window(
+        self, app: str, timeout_seconds: float = 3.0, poll_interval: float = 0.25,
+    ) -> WindowInfo | None:
+        """Poll find_task_window until it finds a window or the timeout passes."""
+        deadline = time.time() + timeout_seconds
+        while True:
+            window = self.find_task_window(app)
+            if window or time.time() >= deadline:
+                if not window:
+                    logger.warning(f"No window found for task app '{app}'")
+                return window
+            time.sleep(poll_interval)
 
     def wait_for_window(
         self,

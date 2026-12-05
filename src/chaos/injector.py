@@ -17,7 +17,7 @@ from typing import Any
 from src.core.config import ChaosProfileConfig, ChaosModuleName
 from src.chaos.scheduler import ChaosScheduler
 from src.chaos.registry import get_registry
-from src.chaos.interface import ChaosModule, ChaosContext
+from src.chaos.interface import ChaosModule, ChaosContext, module_seed
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +113,7 @@ class ChaosInjector:
 
             module_config = profile.get_module_config(module_name)
             module.configure(module_config.model_dump())
+            module.seed(module_seed(profile.randomization.seed, module_name.value))
             self._active_modules[module_name.value] = module
             logger.info(f"Loaded chaos module: {module_name.value}")
 

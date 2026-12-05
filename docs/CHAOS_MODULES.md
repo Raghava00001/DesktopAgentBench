@@ -103,7 +103,7 @@ Each profile's `randomization` block chooses *when* modules fire. `--chaos-trigg
 | `timed` (default) | Background timers. The first injection comes after `first_injection_delay_range` (default 0.5–3 s), later ones every `frequency_range` seconds ± jitter. | Probabilistic: a run that finishes before the first injection is never disrupted. |
 | `step` (recommended) | No timers. Every enabled module injects once when the agent reaches each index in `trigger_steps` (default `[1]`): after the agent decides, before its action runs, followed by a `step_settle_seconds` pause (default 0.3 s). | Guaranteed for every run that reaches the trigger step. |
 
-`base_seed` in the run config derives a per-run seed from (task, variant, repetition) and logs it in each run's `metadata.json`.
+`base_seed` in the run config derives a per-run seed from (task, variant, repetition) and logs it in each run's `metadata.json`. Each module is seeded from that run seed and its own name (`module_seed` in `src/chaos/interface.py`), so a module's draws (`self._rng`) do not depend on which other modules are enabled.
 
 `scripts/exposure_experiment.py` measures exposure under each mode. The results are in the paper, §6 (Table 1).
 

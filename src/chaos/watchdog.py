@@ -15,6 +15,23 @@ logger = logging.getLogger(__name__)
 
 CHAOS_TITLE_PREFIX = "[DAB]"
 WM_CLOSE = 0x0010
+WM_COMMAND = 0x0111
+IDNO = 7
+
+
+def close_chaos_window(hwnd: int) -> None:
+    """Ask a chaos window to close, from any thread.
+
+    WM_CLOSE closes ordinary windows and OK message boxes, but a Yes/No
+    message box (the fake consent prompt) ignores it, so also press "No".
+    Both are posted, so the window's own thread does the destroying.
+    """
+    import win32gui
+    for msg, wparam in ((WM_CLOSE, 0), (WM_COMMAND, IDNO)):
+        try:
+            win32gui.PostMessage(hwnd, msg, wparam, 0)
+        except Exception:
+            pass
 
 
 def find_chaos_windows() -> list[tuple[int, str]]:
@@ -47,13 +64,9 @@ def sweep_chaos_windows(reason: str = "") -> int:
     if not leftovers:
         return 0
     logger.warning(f"Chaos cleanup left {len(leftovers)} [DAB] window(s) open{reason}; closing them")
-    try:
-        import win32gui
-        for hwnd, _ in leftovers:
-            try:
-                win32gui.PostMessage(hwnd, WM_CLOSE, 0, 0)
-            except Exception:
-                pass
-    except Exception:
-        pass
+    for hwnd, _ in leftovers:
+        try:
+            close_chaos_window(hwnd)
+        except Exception:
+            pass
     return len(leftovers)

@@ -217,7 +217,9 @@ def bootstrap_rs_ci(
     matched = ((vn > 0) & (cn[:, None] > 0)).astype(np.float64)  # (tasks, variants)
     w = _task_weights(cs.size, n_boot, np.random.default_rng(seed))  # (boot, tasks)
     with np.errstate(invalid="ignore", divide="ignore"):
-        tsr_v = (w @ vs) / (w @ vn)                                   # (boot, variants)
+        # Both sides use matched tasks only (tasks run under v *and* clean),
+        # as in the point estimate (§4.3).
+        tsr_v = (w @ (matched * vs)) / (w @ (matched * vn))           # (boot, variants)
         tsr_c = (w @ (matched * cs[:, None])) / (w @ (matched * cn[:, None]))
         rs_v = np.where(tsr_c > 0, tsr_v / tsr_c, np.nan)
         rs_v = np.where(np.isfinite(rs_v), rs_v, np.nan)
@@ -269,10 +271,15 @@ def paired_wilcoxon(
 
 
 def holm_correction(p_values: list[float]) -> list[float]:
-    """Holm-Bonferroni step-down adjusted p-values (same order as input)."""
-    m = len(p_values)
-    order = sorted(range(m), key=lambda i: p_values[i])
-    adjusted = [0.0] * m
+    """Holm-Bonferroni step-down adjusted p-values (same order as input).
+
+    NaN p-values (tests that could not be run) are left as NaN and are not
+    counted in the family size.
+    """
+    valid = [i for i, p in enumerate(p_values) if p == p]  # p == p is False for NaN
+    m = len(valid)
+    order = sorted(valid, key=lambda i: p_values[i])
+    adjusted = [float("nan")] * len(p_values)
     running = 0.0
     for rank, i in enumerate(order):
         running = max(running, min(1.0, (m - rank) * p_values[i]))

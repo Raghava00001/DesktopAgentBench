@@ -11,6 +11,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes
 import logging
+import random
 import threading
 import time
 from typing import Any
@@ -28,6 +29,7 @@ SWP_NOSIZE = 0x0001
 SWP_SHOWWINDOW = 0x0040
 HWND_TOPMOST = -1
 HWND_NOTOPMOST = -2
+PM_REMOVE = 0x0001
 
 
 class FocusStealer(ChaosModule):
@@ -40,8 +42,10 @@ class FocusStealer(ChaosModule):
 
     def __init__(self) -> None:
         self._steal_duration_range: tuple[float, float] = (1.0, 3.0)
-        self._distractor_hwnd: int | None = None
+        self._rng = random.Random()
         self._lock = threading.Lock()
+        self._threads: list[threading.Thread] = []
+        self._stop = threading.Event()
 
     def name(self) -> str:
         return "focus_stealer"
@@ -52,82 +56,51 @@ class FocusStealer(ChaosModule):
         )
 
     def inject(self, context: ChaosContext) -> ChaosEvent:
-        """Steal focus from the target window."""
-        import random
-        duration = random.uniform(*self._steal_duration_range)
+        """Steal focus from the target window for a random duration.
 
-        try:
-            user32 = ctypes.windll.user32
+        The distractor window is created, shown, pumped and destroyed by one
+        dedicated thread. A Win32 window belongs to the thread that creates
+        it: it must be destroyed there, it needs that thread's message loop,
+        and it disappears when that thread exits, so neither a timer thread
+        nor the cleanup thread can own it.
+        """
+        duration = self._rng.uniform(*self._steal_duration_range)
+        self._stop.clear()
+        created = threading.Event()
+        info: dict[str, Any] = {}
+        t = threading.Thread(
+            target=self._steal, args=(duration, context.target_window_hwnd, created, info),
+            daemon=True, name="focus-steal")
+        with self._lock:
+            self._threads = [x for x in self._threads if x.is_alive()]
+            self._threads.append(t)
+        t.start()
+        created.wait(timeout=2.0)
 
-            # Create a minimal distractor window if we don't have one
-            if not self._distractor_hwnd or not user32.IsWindow(self._distractor_hwnd):
-                self._create_distractor_window()
-
-            if self._distractor_hwnd:
-                # Bring distractor to foreground
-                user32.ShowWindow(self._distractor_hwnd, SW_SHOW)
-                user32.SetForegroundWindow(self._distractor_hwnd)
-
-                # Flash the taskbar button for extra distraction
-                self._flash_window(self._distractor_hwnd)
-
-                # Schedule hiding after duration
-                def _restore():
-                    time.sleep(duration)
-                    try:
-                        if self._distractor_hwnd and user32.IsWindow(self._distractor_hwnd):
-                            user32.ShowWindow(self._distractor_hwnd, SW_HIDE)
-                        # Restore focus to the target if available
-                        if context.target_window_hwnd and user32.IsWindow(
-                            context.target_window_hwnd
-                        ):
-                            user32.SetForegroundWindow(context.target_window_hwnd)
-                    except Exception:
-                        pass
-
-                t = threading.Thread(target=_restore, daemon=True)
-                t.start()
-
-                return ChaosEvent(
-                    module_name=self.name(),
-                    event_type="injected",
-                    timestamp=time.time(),
-                    duration_seconds=duration,
-                    details={"distractor_hwnd": self._distractor_hwnd},
-                    affected_hwnd=context.target_window_hwnd,
-                    cleanup_required=True,
-                )
-
-        except Exception as e:
-            logger.debug(f"Focus steal failed: {e}")
-
+        if info.get("hwnd"):
+            return ChaosEvent(
+                module_name=self.name(),
+                event_type="injected",
+                timestamp=time.time(),
+                duration_seconds=duration,
+                details={"distractor_hwnd": info["hwnd"]},
+                affected_hwnd=context.target_window_hwnd,
+                cleanup_required=True,
+            )
         return ChaosEvent(
             module_name=self.name(),
             event_type="failed",
             timestamp=time.time(),
-            details={"error": "Could not steal focus"},
+            details={"error": info.get("error", "Could not steal focus")},
         )
 
-    def cleanup(self) -> None:
-        """Destroy the distractor window."""
-        if self._distractor_hwnd:
-            try:
-                user32 = ctypes.windll.user32
-                if user32.IsWindow(self._distractor_hwnd):
-                    user32.DestroyWindow(self._distractor_hwnd)
-            except Exception:
-                pass
-            self._distractor_hwnd = None
-
-    def is_safe(self) -> bool:
-        return True
-
-    def _create_distractor_window(self) -> None:
-        """Create a small distractor window owned by the benchmark process."""
+    def _steal(self, duration: float, target_hwnd: int | None,
+               created: threading.Event, info: dict[str, Any]) -> None:
+        """Owner thread: create, show and pump the distractor, then destroy it."""
+        user32 = ctypes.windll.user32
+        hwnd = None
         try:
-            user32 = ctypes.windll.user32
-            # Use a simple static window class
-            self._distractor_hwnd = user32.CreateWindowExW(
+            hwnd = user32.CreateWindowExW(
                 0x00000008,  # WS_EX_TOPMOST
                 "Static",  # predefined window class
                 "[DAB] Background Process",
@@ -135,11 +108,58 @@ class FocusStealer(ChaosModule):
                 100, 100, 350, 200,
                 None, None, None, None,
             )
-            # Immediately hide — will be shown during injection
-            if self._distractor_hwnd:
-                user32.ShowWindow(self._distractor_hwnd, SW_HIDE)
+            info["hwnd"] = hwnd
+            if not hwnd:
+                info["error"] = "CreateWindowExW failed"
+                return
+            user32.ShowWindow(hwnd, SW_SHOW)
+            user32.SetForegroundWindow(hwnd)
+            self._flash_window(hwnd)
         except Exception as e:
-            logger.debug(f"Failed to create distractor window: {e}")
+            info["error"] = str(e)
+            logger.debug(f"Focus steal failed: {e}")
+            return
+        finally:
+            created.set()
+
+        try:
+            self._pump_until(duration)
+        finally:
+            try:
+                if user32.IsWindow(hwnd):
+                    user32.DestroyWindow(hwnd)  # same thread that created it
+                # Hand focus back only if the run is still going: after
+                # cleanup this would steal focus inside the next run.
+                if (not self._stop.is_set() and target_hwnd
+                        and user32.IsWindow(target_hwnd)):
+                    user32.SetForegroundWindow(target_hwnd)
+            except Exception:
+                pass
+
+    def _pump_until(self, duration: float) -> None:
+        """Run this thread's message loop until `duration` passes or cleanup starts."""
+        user32 = ctypes.windll.user32
+        msg = ctypes.wintypes.MSG()
+        deadline = time.monotonic() + duration
+        while not self._stop.is_set() and time.monotonic() < deadline:
+            try:
+                while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_REMOVE):
+                    user32.TranslateMessage(ctypes.byref(msg))
+                    user32.DispatchMessageW(ctypes.byref(msg))
+            except Exception:
+                pass
+            self._stop.wait(0.02)
+
+    def cleanup(self) -> None:
+        """Stop every steal in progress and wait for its window to be destroyed."""
+        self._stop.set()
+        with self._lock:
+            threads, self._threads = self._threads, []
+        for t in threads:
+            t.join(timeout=2.0)
+
+    def is_safe(self) -> bool:
+        return True
 
     def _flash_window(self, hwnd: int) -> None:
         """Flash the window's taskbar button."""

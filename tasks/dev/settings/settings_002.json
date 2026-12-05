@@ -1,13 +1,13 @@
 {
   "task_id": "settings_002",
-  "version": "1.0",
+  "version": "1.1",
   "category": "settings",
   "app": "settings",
   "split": "dev",
   "difficulty": "medium",
   "title": "Enable Apps Dark Theme",
   "description": "Open Settings, navigate to Personalization -> Colors, and enable Apps Use Dark Theme.",
-  "natural_language_instruction": "Open Settings, and ensure that the registry key HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\AppsUseLightTheme is set to 0.",
+  "natural_language_instruction": "Open Settings and switch Windows to Dark mode (Personalization > Colors > Choose your mode).",
   "preconditions": {
     "apps_required": [],
     "files_required": [],

@@ -109,7 +109,7 @@ Every module owns every window it creates and titles it with the `[DAB]` prefix;
 - **Step-triggered** (recommended). No timers run. When the agent reaches a configured step index (default step 1), after it has observed the screen and chosen its action but *before* that action executes, every enabled module injects once. The harness then pauses for 0.3 s so the disruption is on screen when the action lands. The agent therefore acts on a stale observation, at a known point in its control loop, regardless of its speed.
 - **Timed.** Each module fires on its own timer. The first injection is drawn from `first_injection_delay_range` (default 0.5–3 s), and later ones from the module's `frequency_range` with jitter. Exposure in this mode depends on how long the agent's run lasts, as a simple model predicts (§6.2).
 
-Per-run seeds are derived from a session `base_seed` and the (task, variant, repetition) triple and logged with the run.
+Per-run seeds are derived from a session `base_seed` and the (task, variant, repetition) triple and logged with the run. Each module draws its own choices (popup text, window sizes, durations) from a generator seeded with a hash of the run seed and the module's name, so its draws do not depend on which other modules are enabled.
 
 **Variants.** Each task runs under a clean baseline; one isolated variant per compatible module; and combined profiles (*moderate*: popups, focus theft, delay, resize and notifications; *severe*: all seven at high frequency).
 
@@ -261,7 +261,7 @@ Exposure says *whether* a disruption preceded an action, not *when*. For each ex
 
 A benchmark has a higher burden of proof than an application, because its purpose is to produce numbers that others will trust. We use four kinds of checks.
 
-**Unit tests (171).** These cover every metric definition, including undefined cases; the bootstrap and paired tests; the exposure model and Wilson interval of §6; outcome attribution, severity and modified-file detection; step-trigger semantics; per-run seed derivation; precondition seeding; and both Claude agents' request and response handling, run against a fake API client and fake input devices.
+**Unit tests (200).** These cover every metric definition, including undefined cases; the bootstrap and paired tests; the exposure model and Wilson interval of §6; outcome attribution, severity and modified-file detection; step-trigger semantics; per-run seed derivation; precondition seeding; and both Claude agents' request and response handling, run against a fake API client and fake input devices.
 
 **Scripted fixtures.** Three fixtures (`scripted_focus_aware`, `scripted_coordinate` and `scripted_parser`) replay fixed action sequences with fixed outcomes. They carry no information about any real agent; they exist to check that the metrics respond as specified. For example, the coordinate fixture repeats a click under the delay variant and must raise UAR, and a no-op agent must score TSR 0 and LHDI ≈ 0.
 
@@ -269,12 +269,13 @@ A benchmark has a higher burden of proof than an application, because its purpos
 
 **Cleanup verification.** The watchdog of §3.3 checks every run for chaos windows that outlived cleanup.
 
-These checks found four defects that would each have silently biased results:
+These checks found four defects that would each have silently biased results, listed first; an external code review found more, listed after them:
 
 1. **Input files were never created.** Required input files were declared but never written, and the artifact cleanup deleted any input that was also a success path. Tasks that edit a file in place could never succeed for any agent. Inputs are now seeded before every run, and a test enforces that every such task declares a seed.
 2. **The clean baseline was duplicated.** A combined profile named `clean` duplicated the clean baseline and overwrote its run folders. This explains a gap of exactly 150 runs (30 tasks × 5 repetitions) per agent between reported runs and stored run folders in the pilot. Such profiles are now skipped.
 3. **Popups outlived their run.** The popup module relied on the message box's own timeout instead of closing it, so a popup could still be on screen in the *next* run, possibly a clean baseline. The watchdog detected this on its first use. Cleanup was changed to close the module's own windows, and recorded zero leftovers in the 320 runs of Table 1.
 4. **A cleanup race under timed injection.** The pacing sweep (Table 2) varied a condition that earlier runs had held fixed, and the watchdog again reported leftovers: 9 popups across 240 timed chaos runs, none in step mode. The cause was a race. When a timed injection fired just before teardown, cleanup's single pass ran before the popup thread had created its window, found nothing to close, and gave up after waiting 1 s; the popup then stayed open for its full 3–10 s duration. In every case the watchdog closed the window at that run's teardown, before the next run began, so the defect biased cleanup statistics rather than later runs. Cleanup now keeps closing the module's own windows until every popup thread has exited, and a regression test simulates a window that appears late. Rerunning the two leakiest conditions (0.5 and 1 s per step, 160 runs, 7 leftovers before the fix) gave **zero** leftovers.
+5. **Findings of an external code review.** Window lookup matched app names as substrings, so Edge and Task Manager windows were never found and a window whose title merely mentioned an app could be picked; it now matches title suffixes and window classes. Partial credit counted `app_launched` criteria for apps the harness itself had launched, which 46 of 52 tasks contained; those criteria are no longer scored (no reported metric uses partial credit). The three Settings tasks named the registry value in their instruction; they now describe the change only in user-interface terms (task version 1.1). The focus-steal and UAC modules created windows on one thread and destroyed them from another, which Win32 does not allow, and the UAC dialog was not dismissed by cleanup; each window is now created, pumped and destroyed by its own thread, and cleanup presses "No". Chaos modules ignored the run seed (fixed as above), and packaged apps such as Calculator left processes running after a run. A regression test covers each fix. None of these changes affects the scheduler's random draws, so the seed replay of §6 still holds; the exposure runs of §6 used only Calculator tasks, whose window the old lookup did find.
 
 ---
 

@@ -177,10 +177,9 @@ class PopupSpawner(ChaosModule):
         try:
             import os
 
-            import win32gui
             import win32process
 
-            from src.chaos.watchdog import WM_CLOSE, find_chaos_windows
+            from src.chaos.watchdog import close_chaos_window, find_chaos_windows
         except Exception as e:
             logger.debug(f"Popup cleanup could not close windows: {e}")
             for t in threads:
@@ -194,7 +193,7 @@ class PopupSpawner(ChaosModule):
                 for hwnd, _title in find_chaos_windows():
                     try:
                         if win32process.GetWindowThreadProcessId(hwnd)[1] == me:
-                            win32gui.PostMessage(hwnd, WM_CLOSE, 0, 0)
+                            close_chaos_window(hwnd)
                     except Exception:
                         pass
             except Exception as e:

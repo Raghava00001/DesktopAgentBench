@@ -82,8 +82,9 @@ class ChaosModuleRegistry:
         """Discover chaos modules via setuptools entry points."""
         try:
             from importlib.metadata import entry_points
-            eps = entry_points()
-            chaos_eps = eps.get("desktopagentbench.chaos", [])
+            # entry_points() returns an EntryPoints object on Python 3.12+,
+            # which has no .get(); select by group instead (3.10+).
+            chaos_eps = entry_points(group="desktopagentbench.chaos")
             for ep in chaos_eps:
                 try:
                     cls = ep.load()

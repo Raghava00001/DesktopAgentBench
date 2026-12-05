@@ -72,7 +72,9 @@ try {
         $log = Join-Path $repo 'results\hyperv_run.log'
         New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
         $envLine = ''
-        if ($apiKey) { $envLine = "set ANTHROPIC_API_KEY=$apiKey && " }
+        # Quoted form: in cmd.exe, `set VAR=value && ...` keeps the space before
+        # && as part of the value, which would corrupt the key.
+        if ($apiKey) { $envLine = "set `"ANTHROPIC_API_KEY=$apiKey`"&& " }
         $cmd = "/c cd /d `"$repo`" && $envLine python bench.py run $benchArgs > `"$log`" 2>&1"
         $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $cmd
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited

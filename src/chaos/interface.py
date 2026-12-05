@@ -4,6 +4,8 @@ Chaos module base and context interfaces for DesktopAgentBench.
 
 from __future__ import annotations
 
+import hashlib
+import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, TYPE_CHECKING
@@ -73,3 +75,20 @@ class ChaosModule(ABC):
     def configure(self, params: dict[str, Any]) -> None:
         """Optional: configure the module with parameters from the chaos profile."""
         pass
+
+    def seed(self, seed: int | None) -> None:
+        """Seed this module's random choices (content, durations, geometry).
+
+        Modules must draw every random choice from ``self._rng``. The injector
+        calls this with a seed derived from the run's seed and the module's
+        name, so a run's chaos is reproducible, not only its timing.
+        """
+        self._rng = random.Random(seed)
+
+
+def module_seed(run_seed: int | None, module_name: str) -> int | None:
+    """Per-module seed derived from the run seed (None stays unseeded)."""
+    if run_seed is None:
+        return None
+    digest = hashlib.sha256(f"{run_seed}|{module_name}".encode()).digest()
+    return int.from_bytes(digest[:4], "big")

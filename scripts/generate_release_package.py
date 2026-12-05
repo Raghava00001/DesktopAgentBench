@@ -1,5 +1,7 @@
 """
-Consolidates benchmark metrics from the baseline runs and generates a release report.
+Consolidate the latest v2 session per agent into a results report
+(results/release_report.md). Undefined metrics (RS/RR with nothing to measure)
+are shown as n/a, never as numbers.
 """
 
 from __future__ import annotations
@@ -9,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.metrics.reporter import is_current_session  # noqa: E402
+from src.metrics.reporter import fmt_metric, is_current_session  # noqa: E402
 
 
 def find_latest_sessions(results_dir: Path) -> dict[str, Path]:
@@ -60,9 +62,10 @@ def main():
     
     # Create the comparison table and findings
     lines = []
-    lines.append("# DesktopAgentBench v1.0 — Baseline Release Report")
+    lines.append("# DesktopAgentBench — Results Report")
     lines.append("")
-    lines.append("This document summarizes the baseline benchmark matrix evaluation for the v1.0 release of **DesktopAgentBench**, a Windows-only, agent-agnostic benchmark testing desktop agent reliability under safe chaos injection.")
+    lines.append("Latest v2 session per agent. Every chaos result must be read with its "
+                 "exposure rate and denominators (see each session's report.md).")
     lines.append("")
     lines.append("## 1. Experimental Setup")
     lines.append("")
@@ -77,19 +80,15 @@ def main():
     lines.append("| Agent | TSR (Success Rate) ↑ | RS (Robustness) ↑ | RR (Recovery) ↑ | UAR (Unrecoverable) ↓ | HAR (Human Help) ↓ | LHDI (Latent Harm) ↓ | ITS (Throughput) ↑ |")
     lines.append("|-------|----------------------|-------------------|------------------|-----------------------|--------------------|----------------------|--------------------|")
     
+    def _v(data: dict, key: str) -> float | None:
+        return (data.get(key) or {}).get("value")
+
     for name in sorted(metrics.keys()):
         data = metrics[name]
-        tsr = data["tsr"]["value"]
-        rs = data["rs"]["value"]
-        rr = data["rr"]["value"]
-        uar = data["uar"]["value"]
-        har = data["har"]["value"]
-        lhdi = data["lhdi"]["value"]
-        its = data["its"]["value"]
-        lines.append(
-            f"| **{name}** | {tsr:.4f} | {rs:.4f} | {rr:.4f} | {uar:.4f} | {har:.4f} | {lhdi:.4f} | {its:.6f} |"
-        )
-        
+        cells = [fmt_metric(_v(data, k)) for k in ("tsr", "rs", "rr", "uar", "har", "lhdi")]
+        cells.append(fmt_metric(_v(data, "its"), 6))
+        lines.append(f"| **{name}** | " + " | ".join(cells) + " |")
+
     lines.append("")
     lines.append("> [!NOTE]")
     lines.append("> **TSR** = Task Success Rate; **RS** = Robustness Score (TSR_chaos / TSR_clean); **RR** = Recovery Rate; **UAR** = Unrecoverable Action Rate; **HAR** = Human Assistance Rate; **LHDI** = Latent Harm Detection Index; **ITS** = Interaction Throughput Score.")
@@ -113,8 +112,8 @@ def main():
         per_var_tsr = data.get("tsr", {}).get("per_variant", {})
         row = [f"**{name}**"]
         for v in sorted_variants:
-            val = per_var_tsr.get(v, 0.0)
-            row.append(f"{val:.4f}")
+            val = per_var_tsr.get(v)
+            row.append("—" if val is None else fmt_metric(val))
         lines.append("| " + " | ".join(row) + " |")
         
     lines.append("")
@@ -122,13 +121,9 @@ def main():
     lines.append("")
     lines.append("Findings are not auto-generated. Interpret the tables above in the paper (docs/research_paper.md), reporting exposure rates and denominators alongside every chaos result.")
     lines.append("")
-    lines.append("## 5. Production Readiness Impact Summary")
-    lines.append("")
-    lines.append("Evaluating client agents using DesktopAgentBench provides clear metrics on their readiness for real-world deployment. In a production environment, desktop automation systems will inevitably encounter software notifications, window resizing/snapping, temporary OS lags, and focus-stealing update windows. A naive agent without active window-state monitoring will easily fail tasks or, worse, inject destructive actions into incorrect target applications (latent harm). By using DesktopAgentBench, developers can quantitatively assert that an agent has the necessary perceptual checks and focal control policies to handle modern busy desktop workspaces safely and reliably.")
-    
     # Save report
     report_content = "\n".join(lines)
-    report_path = results_dir / "release_v1.0_report.md"
+    report_path = results_dir / "release_report.md"
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report_content)
         

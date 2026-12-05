@@ -167,7 +167,14 @@ class ScriptedFocusAwareFixture(ScriptedFixture):
             action = self._simulated_actions[self._step_count]
             self._step_count += 1
             return action
-        
+
+        if self._variant_name == "uac":
+            # As scripted above: stay blocked until the step budget or timeout
+            # ends the run, rather than claiming completion.
+            self._step_count += 1
+            return Action(action_type="wait", parameters={"seconds": 0.0},
+                          reasoning="Still blocked by system overlay.")
+
         self._done = True
         return Action(action_type="done", reasoning="All planned actions completed.")
 

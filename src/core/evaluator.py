@@ -93,6 +93,7 @@ class TaskResult:
     failure_category: str = "other"      # see FAILURE_CATEGORIES
     timed_out: bool = False
     chaos_cleanup_leftovers: int = 0     # [DAB] windows still open after cleanup
+    evaluation_errors: list[str] = field(default_factory=list)  # checker faults
 
 
 # ---------------------------------------------------------------------------
@@ -139,17 +140,26 @@ def check_file_content_regex(criterion: SuccessCriterion) -> bool:
 
 
 def check_app_launched(criterion: SuccessCriterion) -> bool:
-    """Check if a specific process is running."""
+    """Check if a process with exactly this image name is running.
+
+    Uses CSV output: the default table format truncates image names at
+    25 characters, so long names could never match.
+    """
+    import csv
+    import io
     import subprocess
-    process_name = criterion.process or ""
+    process_name = (criterion.process or "").lower()
+    if not process_name:
+        return False
     try:
         result = subprocess.run(
-            ["tasklist", "/FI", f"IMAGENAME eq {process_name}"],
+            ["tasklist", "/FO", "CSV", "/NH", "/FI", f"IMAGENAME eq {criterion.process}"],
             capture_output=True,
             text=True,
             timeout=5,
         )
-        return process_name.lower() in result.stdout.lower()
+        return any(row and row[0].lower() == process_name
+                   for row in csv.reader(io.StringIO(result.stdout)))
     except Exception:
         return False
 
@@ -252,9 +262,44 @@ CRITERION_CHECKERS: dict[str, Any] = {
     "app_launched": check_app_launched,
     "window_exists": check_window_exists,
     "clipboard_content": check_clipboard_content,
-    "text_typed": check_text_typed,
+    # "text_typed" has no checker yet (check_text_typed is a stub): a success
+    # criterion of that type fails, and a partial-credit one is not scored.
     "registry_value": check_registry_value,
 }
+
+
+# Processes that are running whatever the agent does.
+ALWAYS_RUNNING_PROCESSES = frozenset({"explorer.exe"})
+
+
+def _criterion_key(index: int, criterion: Any) -> str:
+    """Unique, readable key for a criterion's result.
+
+    Includes the index and every identifying field, so two criteria of the
+    same type (e.g. two clipboard checks) cannot overwrite each other.
+    """
+    target = (criterion.path or criterion.process or criterion.window_title
+              or criterion.registry_key or criterion.expected or criterion.pattern or "")
+    return f"{index}:{criterion.type}:{target}"
+
+
+def _scoreable_partial_criteria(task: Task) -> list[Any]:
+    """Partial-credit criteria that can actually fail.
+
+    Skips criteria with no checker (text_typed) and app_launched checks for
+    an app the harness launches itself or that is always running, which
+    would award credit for doing nothing.
+    """
+    launched = {a.lower() for a in task.preconditions.apps_required}
+    out = []
+    for pc in task.partial_credit_criteria:
+        if pc.type not in CRITERION_CHECKERS:
+            continue
+        if pc.type == "app_launched" and (pc.process or "").lower() in (
+                launched | ALWAYS_RUNNING_PROCESSES):
+            continue
+        out.append(pc)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -483,29 +528,33 @@ class Evaluator:
 
         # --- Check success criteria ---
         criteria_results: dict[str, bool] = {}
-        for criterion in task.success_criteria:
+        for i, criterion in enumerate(task.success_criteria):
+            key = _criterion_key(i, criterion)
             checker = CRITERION_CHECKERS.get(criterion.type)
             if checker is None:
-                criteria_results[f"{criterion.type}:{criterion.path or ''}"] = False
-            else:
-                try:
-                    passed = checker(criterion)
-                except Exception as e:
-                    passed = False
-                    result.agent_error = str(e)
-                criteria_results[f"{criterion.type}:{criterion.path or criterion.process or ''}"] = passed
+                criteria_results[key] = False
+                result.evaluation_errors.append(f"{key}: no checker for '{criterion.type}'")
+                continue
+            try:
+                criteria_results[key] = bool(checker(criterion))
+            except Exception as e:  # an evaluator fault, not the agent's
+                criteria_results[key] = False
+                result.evaluation_errors.append(f"{key}: {e}")
 
         result.criteria_results = criteria_results
         result.all_criteria_met = all(criteria_results.values()) if criteria_results else False
 
-        # --- Partial credit ---
-        if task.partial_credit_criteria:
-            total_weight = sum(pc.weight for pc in task.partial_credit_criteria)
+        # --- Partial credit (diagnostic only; no metric uses it) ---
+        scoreable = _scoreable_partial_criteria(task)
+        if scoreable:
+            total_weight = sum(pc.weight for pc in scoreable)
             earned_weight = 0.0
-            for pc in task.partial_credit_criteria:
-                checker = CRITERION_CHECKERS.get(pc.type)
-                if checker and checker(pc):
-                    earned_weight += pc.weight
+            for pc in scoreable:
+                try:
+                    if CRITERION_CHECKERS[pc.type](pc):
+                        earned_weight += pc.weight
+                except Exception as e:
+                    result.evaluation_errors.append(f"partial {pc.type}: {e}")
             result.partial_credit = earned_weight / total_weight if total_weight > 0 else 0.0
 
         # --- Disruption & recovery analysis ---

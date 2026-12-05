@@ -19,27 +19,6 @@ from rich.console import Console
 from rich.logging import RichHandler
 from rich.table import Table
 
-# Monkey-patch PIL.ImageGrab.grab to cache screenshots for 0.5s to speed up execution
-try:
-    import time
-    from PIL import ImageGrab
-    original_grab = ImageGrab.grab
-    _last_grab_time = 0.0
-    _cached_grab = None
-
-    def cached_grab(*args, **kwargs):
-        global _last_grab_time, _cached_grab
-        now = time.time()
-        if _cached_grab is None or now - _last_grab_time > 0.5:
-            _cached_grab = original_grab(*args, **kwargs)
-            _last_grab_time = now
-        return _cached_grab
-
-    cached_grab.__wrapped__ = original_grab  # real agents bypass the cache
-    ImageGrab.grab = cached_grab
-except Exception:
-    pass
-
 console = Console()
 
 

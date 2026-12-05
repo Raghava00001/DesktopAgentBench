@@ -81,8 +81,23 @@ class RuleAgent(AgentAdapter):
             pass
         return hwnd
 
+    @staticmethod
+    def _app_owns_foreground(app_hwnd: int) -> bool:
+        """True if the foreground window belongs to the same process as the app."""
+        try:
+            import win32process
+            fg = win32gui.GetForegroundWindow()
+            return bool(fg) and (win32process.GetWindowThreadProcessId(fg)[1]
+                                 == win32process.GetWindowThreadProcessId(app_hwnd)[1])
+        except Exception:
+            return False
+
     def _focus_target_window(self) -> None:
         hwnd = self._find_app_hwnd()
+        if hwnd and self._app_owns_foreground(hwnd):
+            # Already in the app, possibly in one of its dialogs (Save As):
+            # clicking the main window here would steal focus from the dialog.
+            return
         if hwnd:
             try:
                 # 1. Bring to front

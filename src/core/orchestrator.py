@@ -33,6 +33,9 @@ from src.platform.window_manager import WindowManager
 
 logger = logging.getLogger(__name__)
 
+# Matches the evaluator's error-streak rule for unrecoverable runs.
+MAX_CONSECUTIVE_ERRORS = 3
+
 
 @dataclass
 class RunContext:
@@ -250,12 +253,14 @@ class Orchestrator:
                             subkey_parts = parts[1].rsplit("\\", 1)
                             subkey = subkey_parts[0]
                             value_name = subkey_parts[1] if len(subkey_parts) > 1 else ""
+                            # Reset only a key that already exists: creating keys
+                            # here would write to the host registry even for runs
+                            # (e.g. the no-op agent) that never touch it.
                             try:
                                 with winreg.OpenKey(hive, subkey, 0, winreg.KEY_SET_VALUE) as key:
                                     winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, reset_val)
                             except FileNotFoundError:
-                                with winreg.CreateKey(hive, subkey) as key:
-                                    winreg.SetValueEx(key, value_name, 0, winreg.REG_DWORD, reset_val)
+                                logger.debug(f"Registry key absent, not created: {subkey}")
                 except Exception:
                     pass
 
@@ -298,6 +303,7 @@ class Orchestrator:
         task = ctx.task
         variant = ctx.variant
         recorder = Recorder(self._config.results_dir, ctx.run_id)
+        app_procs_before: dict[str, set[int]] = {}
 
         try:
             # --- Clean stale artifacts from prior runs ---
@@ -309,6 +315,8 @@ class Orchestrator:
 
             # Launch required app
             launch_failed = False
+            app_procs_before = self._process_mgr.snapshot_app_processes(
+                task.preconditions.apps_required)
             if task.preconditions.apps_required:
                 for app in task.preconditions.apps_required:
                     try:
@@ -320,11 +328,10 @@ class Orchestrator:
             # Find target window
             target_window = None
             if task.app and not launch_failed:
-                target_window = self._window_mgr.find_app_window(title_hint=task.app)
-                if not target_window and task.preconditions.apps_required:
-                    target_window = self._window_mgr.wait_for_window(
-                        task.app, timeout_seconds=3.0
-                    )
+                target_window = self._window_mgr.wait_for_task_window(
+                    task.app,
+                    timeout_seconds=3.0 if task.preconditions.apps_required else 0.0,
+                )
 
             # Configure chaos
             run_profile = self._run_profile(ctx)
@@ -367,6 +374,7 @@ class Orchestrator:
             task_deadline = ctx.start_time + task.timeout_seconds
 
             step = 0
+            consecutive_errors = 0
             timed_out = False
             agent_done = False
 
@@ -403,9 +411,14 @@ class Orchestrator:
                     )
 
                     step += 1
+                    consecutive_errors = 0 if success else consecutive_errors + 1
 
                     if agent.signals_done():
                         agent_done = True
+                        break
+                    if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                        logger.warning(f"{ctx.run_id}: {consecutive_errors} consecutive "
+                                       "failed steps; ending the run")
                         break
 
                     self._pace_step(step_started)
@@ -417,6 +430,14 @@ class Orchestrator:
                         error=str(e),
                     )
                     step += 1
+                    consecutive_errors += 1
+                    # The evaluator classes this as unrecoverable (error_streak,
+                    # which counts failed actions and exceptions alike); stop
+                    # instead of spending the step budget (and API calls).
+                    if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                        logger.warning(f"{ctx.run_id}: {consecutive_errors} consecutive "
+                                       "agent errors; ending the run")
+                        break
 
             # --- Teardown ---
             self._chaos.stop()
@@ -477,9 +498,14 @@ class Orchestrator:
             )
 
         finally:
-            # Cleanup launched processes
+            # Cleanup launched processes, including what packaged-app launchers
+            # hand off to (CalculatorApp.exe), so no app state leaks into the next run.
             for app in task.preconditions.apps_required:
                 self._process_mgr.terminate(app, timeout=0.2)
+            try:
+                self._process_mgr.close_new_app_processes(app_procs_before)
+            except Exception as e:
+                logger.debug(f"Could not close app processes: {e}")
 
     def _pace_step(self, step_started: float) -> None:
         """Sleep so each step takes at least min_step_interval_seconds."""

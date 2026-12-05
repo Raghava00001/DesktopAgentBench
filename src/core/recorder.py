@@ -50,7 +50,7 @@ class Recorder:
         {results_dir}/{run_id}/
             actions.jsonl       — one JSON line per agent step
             chaos_events.jsonl  — one JSON line per chaos event
-            screenshots/        — PNG screenshots per step
+            screenshots/        — JPEG screenshots per step (quality 70)
             metadata.json       — run metadata (timing, config hash)
     """
 

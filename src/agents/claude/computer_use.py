@@ -48,6 +48,14 @@ def encode_png(img: Image.Image) -> dict[str, Any]:
                                         "data": base64.b64encode(buf.getvalue()).decode()}}
 
 
+
+def _num(value: Any, default: Any, kind: type) -> Any:
+    """Parse a numeric tool input; None or junk falls back to the default."""
+    try:
+        return kind(value) if value is not None else default
+    except (TypeError, ValueError):
+        return default
+
 class ClaudeComputerUseAgent(ClaudeAgentBase):
     """Claude driving the desktop from screenshots only."""
 
@@ -128,17 +136,17 @@ class ClaudeComputerUseAgent(ClaudeAgentBase):
             return Action("mouse_up", {})
         if name == "scroll":
             return Action("scroll", {"x": x, "y": y, "direction": inp.get("scroll_direction", "down"),
-                                     "amount": int(inp.get("scroll_amount", 3)), "modifiers": mods})
+                                     "amount": _num(inp.get("scroll_amount"), 3, int), "modifiers": mods})
         if name == "type":
             return Action("type", {"text": inp.get("text", "")})
         if name == "key":
             return Action("hotkey", {"keys": parse_combo(inp.get("text", "")),
-                                     "repeat": int(inp.get("repeat", 1) or 1)})
+                                     "repeat": max(1, _num(inp.get("repeat"), 1, int))})
         if name == "hold_key":
             return Action("hold_key", {"keys": parse_combo(inp.get("text", "")),
-                                       "seconds": float(inp.get("duration", 1))})
+                                       "seconds": _num(inp.get("duration"), 1.0, float)})
         if name == "wait":
-            return Action("wait", {"seconds": float(inp.get("duration", 1))})
+            return Action("wait", {"seconds": _num(inp.get("duration"), 1.0, float)})
         return Action("unknown", {"tool": name})
 
     # -------------------------------------------------------------- execution
@@ -163,10 +171,17 @@ class ClaudeComputerUseAgent(ClaudeAgentBase):
         if name == "screenshot":
             return self._result(call, [encode_png(self._scaled_capture())])
         if name == "zoom":
-            x0, y0, x1, y1 = [float(v) for v in inp["region"]]
+            region = inp.get("region")
+            if not isinstance(region, (list, tuple)) or len(region) != 4:
+                return self._error_result(call, "zoom needs region [x0, y0, x1, y1]")
+            x0, y0, x1, y1 = [float(v) for v in region]
             full = io.capture()
             s = fit_scale(*full.size)
-            box = (round(x0 / s), round(y0 / s), round(x1 / s), round(y1 / s))
+            # Clamp to the screen; reject an empty or inverted box.
+            box = (max(0, round(min(x0, x1) / s)), max(0, round(min(y0, y1) / s)),
+                   min(full.width, round(max(x0, x1) / s)), min(full.height, round(max(y0, y1) / s)))
+            if box[2] - box[0] < 1 or box[3] - box[1] < 1:
+                return self._error_result(call, f"zoom region {region} is empty or off-screen")
             crop = full.crop(box)
             k = fit_scale(*crop.size)
             if k < 1.0:

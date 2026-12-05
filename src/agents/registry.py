@@ -125,8 +125,9 @@ class AgentRegistry:
         """Discover agents via setuptools entry points."""
         try:
             from importlib.metadata import entry_points
-            eps = entry_points()
-            agent_eps = eps.get("desktopagentbench.agents", [])
+            # entry_points() returns an EntryPoints object on Python 3.12+,
+            # which has no .get(); select by group instead (3.10+).
+            agent_eps = entry_points(group="desktopagentbench.agents")
             for ep in agent_eps:
                 try:
                     cls = ep.load()
