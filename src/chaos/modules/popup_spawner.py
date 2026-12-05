@@ -160,11 +160,14 @@ class PopupSpawner(ChaosModule):
             cleanup_required=True,
         )
 
-    def cleanup(self) -> None:
-        """Close this process's remaining [DAB] popups, then wait for their threads.
+    def cleanup(self, deadline_seconds: float = 3.0, poll_seconds: float = 0.05) -> None:
+        """Close this process's [DAB] popups until every popup thread has exited.
 
-        Relying on MessageBoxTimeout alone let a popup outlive its run and
-        appear in the next one (caught by the harness's cleanup watchdog).
+        Relying on MessageBoxTimeout alone let a popup outlive its run. A single
+        close pass is not enough either: if an injection fires just before
+        teardown, the popup thread may not have created its window yet, so the
+        pass finds nothing and the box then stays open for its full duration.
+        So keep closing this process's [DAB] windows until the threads are gone.
         """
         with self._lock:
             threads = [t for t in self._active_threads if t.is_alive()]
@@ -178,17 +181,26 @@ class PopupSpawner(ChaosModule):
             import win32process
 
             from src.chaos.watchdog import WM_CLOSE, find_chaos_windows
-            me = os.getpid()
-            for hwnd, _title in find_chaos_windows():
-                try:
-                    if win32process.GetWindowThreadProcessId(hwnd)[1] == me:
-                        win32gui.PostMessage(hwnd, WM_CLOSE, 0, 0)
-                except Exception:
-                    pass
         except Exception as e:
             logger.debug(f"Popup cleanup could not close windows: {e}")
-        for t in threads:
-            t.join(timeout=1.0)
+            for t in threads:
+                t.join(timeout=1.0)
+            return
+
+        me = os.getpid()
+        deadline = time.monotonic() + deadline_seconds
+        while any(t.is_alive() for t in threads) and time.monotonic() < deadline:
+            try:
+                for hwnd, _title in find_chaos_windows():
+                    try:
+                        if win32process.GetWindowThreadProcessId(hwnd)[1] == me:
+                            win32gui.PostMessage(hwnd, WM_CLOSE, 0, 0)
+                    except Exception:
+                        pass
+            except Exception as e:
+                logger.debug(f"Popup cleanup sweep failed: {e}")
+            for t in threads:
+                t.join(timeout=poll_seconds)
 
     def is_safe(self) -> bool:
         """PopupSpawner is safe — only creates transient MessageBox windows."""

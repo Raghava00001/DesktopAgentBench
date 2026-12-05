@@ -1,0 +1,139 @@
+{
+  "tasks": [
+    "calc_001",
+    "calc_002",
+    "calc_003",
+    "calc_004",
+    "calc_005",
+    "calc_006",
+    "calc_007",
+    "calc_008"
+  ],
+  "reps": 5,
+  "seed": 2026,
+  "agent": "noop",
+  "chaos_module": "popup_spawner",
+  "conditions": {
+    "timed_p0.5": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 1.07,
+        "median_last_step_s": 1.058,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 10,
+        "disrupted": 10,
+        "exposure": 0.25,
+        "exposure_ci95": [
+          0.1419,
+          0.4019
+        ],
+        "median_seconds": 1.1,
+        "median_last_step_s": 1.07,
+        "injection_to_next_step_s": {
+          "min": 0.016,
+          "median": 0.254,
+          "max": 0.409
+        },
+        "replay_agreement": 40,
+        "clock_offset_s": [
+          0.005,
+          0.016,
+          0.017,
+          0.016,
+          0.006,
+          0.013,
+          0.005,
+          0.016,
+          0.011,
+          0.008
+        ],
+        "predicted_exposure": 0.2292
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 0.5,
+      "session": "session_20261205_172024_8ec75b",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_p1": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 2.05,
+        "median_last_step_s": 2.041,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 21,
+        "disrupted": 21,
+        "exposure": 0.525,
+        "exposure_ci95": [
+          0.375,
+          0.6706
+        ],
+        "median_seconds": 2.06,
+        "median_last_step_s": 2.046,
+        "injection_to_next_step_s": {
+          "min": 0.004,
+          "median": 0.32,
+          "max": 0.978
+        },
+        "replay_agreement": 40,
+        "clock_offset_s": [
+          0.024,
+          0.38,
+          0.007,
+          0.113,
+          0.011,
+          0.019,
+          0.026,
+          0.012,
+          0.003,
+          0.038,
+          0.005,
+          0.014,
+          0.015,
+          0.015,
+          0.026,
+          0.031,
+          0.014,
+          0.015,
+          0.003,
+          0.008,
+          0.008
+        ],
+        "predicted_exposure": 0.6387
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 1.0,
+      "session": "session_20261205_172308_77055a",
+      "wall_seconds": null,
+      "reused": true
+    }
+  }
+}

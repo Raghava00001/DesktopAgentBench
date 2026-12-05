@@ -1,0 +1,437 @@
+{
+  "tasks": [
+    "calc_001",
+    "calc_002",
+    "calc_003",
+    "calc_004",
+    "calc_005",
+    "calc_006",
+    "calc_007",
+    "calc_008"
+  ],
+  "reps": 5,
+  "seed": 2026,
+  "agent": "noop",
+  "chaos_module": "popup_spawner",
+  "conditions": {
+    "timed_p0": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 0.27,
+        "median_last_step_s": 0.255,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 0.31,
+        "median_last_step_s": 0.284,
+        "injection_to_next_step_s": null,
+        "replay_agreement": 40,
+        "clock_offset_s": [],
+        "predicted_exposure": 0.0
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 0.0,
+      "session": "session_20261205_163008_777b74",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_p0.25": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 0.63,
+        "median_last_step_s": 0.619,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 1,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 0.64,
+        "median_last_step_s": 0.626,
+        "injection_to_next_step_s": null,
+        "replay_agreement": 39,
+        "clock_offset_s": [
+          0.017
+        ],
+        "predicted_exposure": 0.0504
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 0.25,
+      "session": "session_20261205_163112_419a37",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_p0.5": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 1.15,
+        "median_last_step_s": 1.135,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 11,
+        "disrupted": 11,
+        "exposure": 0.275,
+        "exposure_ci95": [
+          0.1611,
+          0.4283
+        ],
+        "median_seconds": 1.17,
+        "median_last_step_s": 1.151,
+        "injection_to_next_step_s": {
+          "min": 0.0,
+          "median": 0.316,
+          "max": 0.477
+        },
+        "replay_agreement": 40,
+        "clock_offset_s": [
+          0.017,
+          0.032,
+          0.006,
+          0.021,
+          0.02,
+          0.006,
+          0.007,
+          0.007,
+          0.014,
+          0.101,
+          0.009
+        ],
+        "predicted_exposure": 0.26
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 0.5,
+      "session": "session_20261205_163248_29dcb8",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_p1": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 2.28,
+        "median_last_step_s": 2.247,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 25,
+        "disrupted": 24,
+        "exposure": 0.6,
+        "exposure_ci95": [
+          0.446,
+          0.7365
+        ],
+        "median_seconds": 2.31,
+        "median_last_step_s": 2.252,
+        "injection_to_next_step_s": {
+          "min": 0.0,
+          "median": 0.399,
+          "max": 0.965
+        },
+        "replay_agreement": 40,
+        "clock_offset_s": [
+          0.012,
+          0.217,
+          0.017,
+          0.048,
+          0.244,
+          0.011,
+          0.011,
+          0.176,
+          0.021,
+          0.01,
+          0.009,
+          0.01,
+          0.007,
+          0.016,
+          0.011,
+          0.01,
+          0.266,
+          0.008,
+          0.12,
+          0.009,
+          0.019,
+          0.295,
+          0.013,
+          0.135,
+          0.037
+        ],
+        "predicted_exposure": 0.7068
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 1.0,
+      "session": "session_20261205_163516_1eaf7b",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_p1.5": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 3.43,
+        "median_last_step_s": 3.368,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 40,
+        "disrupted": 40,
+        "exposure": 1.0,
+        "exposure_ci95": [
+          0.9124,
+          1.0
+        ],
+        "median_seconds": 3.49,
+        "median_last_step_s": 3.385,
+        "injection_to_next_step_s": {
+          "min": 0.03,
+          "median": 0.954,
+          "max": 1.494
+        },
+        "replay_agreement": 40,
+        "clock_offset_s": [
+          0.017,
+          0.005,
+          0.018,
+          0.023,
+          0.027,
+          0.031,
+          0.009,
+          0.007,
+          0.021,
+          0.023,
+          0.01,
+          0.405,
+          0.018,
+          0.009,
+          0.03,
+          0.037,
+          0.02,
+          0.009,
+          0.017,
+          0.019,
+          0.009,
+          0.009,
+          0.024,
+          0.013,
+          0.011,
+          0.016,
+          0.022,
+          0.014,
+          0.032,
+          0.018,
+          0.018,
+          0.011,
+          0.008,
+          0.02,
+          0.019,
+          0.036,
+          0.014,
+          0.012,
+          0.028,
+          0.015
+        ],
+        "predicted_exposure": 1.0
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 1.5,
+      "session": "session_20261205_164004_18e450",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "timed_p2": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 4.51,
+        "median_last_step_s": 4.45,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 40,
+        "disrupted": 40,
+        "exposure": 1.0,
+        "exposure_ci95": [
+          0.9124,
+          1.0
+        ],
+        "median_seconds": 4.6,
+        "median_last_step_s": 4.481,
+        "injection_to_next_step_s": {
+          "min": 0.006,
+          "median": 1.343,
+          "max": 1.855
+        },
+        "replay_agreement": 40,
+        "clock_offset_s": [
+          0.021,
+          0.015,
+          0.025,
+          0.314,
+          0.034,
+          0.02,
+          0.051,
+          0.246,
+          0.024,
+          0.368,
+          0.456,
+          0.028,
+          0.024,
+          0.031,
+          0.018,
+          0.026,
+          0.043,
+          0.021,
+          0.247,
+          0.014,
+          0.021,
+          0.034,
+          0.027,
+          0.04,
+          0.015,
+          0.015,
+          0.01,
+          0.272,
+          0.515,
+          0.024,
+          0.377,
+          0.012,
+          0.022,
+          0.031,
+          0.02,
+          0.162,
+          0.021,
+          0.467,
+          0.146,
+          0.044
+        ],
+        "predicted_exposure": 1.0
+      },
+      "trigger": "timed",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 2.0,
+      "session": "session_20261205_164720_d4cd09",
+      "wall_seconds": null,
+      "reused": true
+    },
+    "step_p1": {
+      "clean": {
+        "runs": 40,
+        "with_injection": 0,
+        "disrupted": 0,
+        "exposure": 0.0,
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 2.78,
+        "median_last_step_s": 2.734,
+        "injection_to_next_step_s": null
+      },
+      "popup_only": {
+        "runs": 40,
+        "with_injection": 40,
+        "disrupted": 40,
+        "exposure": 1.0,
+        "exposure_ci95": [
+          0.9124,
+          1.0
+        ],
+        "median_seconds": 2.89,
+        "median_last_step_s": 2.809,
+        "injection_to_next_step_s": {
+          "min": 0.3,
+          "median": 0.303,
+          "max": 0.318
+        }
+      },
+      "trigger": "step",
+      "first_injection_delay_range": [
+        0.5,
+        3.0
+      ],
+      "min_step_interval_seconds": 1.0,
+      "session": "session_20261205_165625_dad647",
+      "wall_seconds": null,
+      "reused": true
+    }
+  }
+}

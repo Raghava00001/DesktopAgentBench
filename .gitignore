@@ -38,4 +38,4 @@ Desktop.ini
 .DS_Store
 
 # Exposure experiment: keep only the summaries
-results/exposure_experiment/*/
+results/exposure_experiment/**/session_*/

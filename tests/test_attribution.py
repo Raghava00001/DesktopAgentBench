@@ -142,3 +142,39 @@ def test_popup_cleanup_closes_its_own_windows(monkeypatch):
     mod.cleanup()
     assert closed == [21]  # only windows owned by this process
     assert not t.is_alive()
+
+
+def test_popup_cleanup_waits_for_a_window_that_appears_late(monkeypatch):
+    """Injection just before teardown: the window does not exist on the first pass."""
+    import os
+    import threading
+
+    import win32gui
+    import win32process
+
+    import src.chaos.watchdog as wd
+    from src.chaos.modules.popup_spawner import PopupSpawner
+
+    mod = PopupSpawner()
+    stop = threading.Event()
+    t = threading.Thread(target=stop.wait, daemon=True)
+    t.start()
+    mod._active_threads.append(t)
+    passes = {"n": 0}
+
+    def late_window():
+        passes["n"] += 1
+        return [] if passes["n"] < 3 else [(31, "[DAB] Windows Update")]
+
+    monkeypatch.setattr(wd, "find_chaos_windows", late_window)
+    monkeypatch.setattr(win32process, "GetWindowThreadProcessId", lambda h: (0, os.getpid()))
+    closed = []
+
+    def fake_post(h, m, a, b):
+        closed.append(h)
+        stop.set()
+
+    monkeypatch.setattr(win32gui, "PostMessage", fake_post)
+    mod.cleanup(poll_seconds=0.01)
+    assert closed == [31]
+    assert not t.is_alive()

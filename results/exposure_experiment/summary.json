@@ -20,14 +20,29 @@
         "with_injection": 0,
         "disrupted": 0,
         "exposure": 0.0,
-        "median_seconds": 2.11
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 2.11,
+        "median_last_step_s": 2.096,
+        "injection_to_next_step_s": null
       },
       "popup_only": {
         "runs": 40,
         "with_injection": 0,
         "disrupted": 0,
         "exposure": 0.0,
-        "median_seconds": 2.12
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 2.12,
+        "median_last_step_s": 2.111,
+        "injection_to_next_step_s": null,
+        "replay_agreement": 40,
+        "clock_offset_s": [],
+        "predicted_exposure": 0.0
       },
       "trigger": "timed",
       "first_injection_delay_range": [
@@ -45,14 +60,29 @@
         "with_injection": 0,
         "disrupted": 0,
         "exposure": 0.0,
-        "median_seconds": 0.58
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 0.58,
+        "median_last_step_s": 0.567,
+        "injection_to_next_step_s": null
       },
       "popup_only": {
         "runs": 40,
         "with_injection": 0,
         "disrupted": 0,
         "exposure": 0.0,
-        "median_seconds": 0.59
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 0.59,
+        "median_last_step_s": 0.566,
+        "injection_to_next_step_s": null,
+        "replay_agreement": 40,
+        "clock_offset_s": [],
+        "predicted_exposure": 0.0364
       },
       "trigger": "timed",
       "first_injection_delay_range": [
@@ -70,14 +100,55 @@
         "with_injection": 0,
         "disrupted": 0,
         "exposure": 0.0,
-        "median_seconds": 2.07
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 2.07,
+        "median_last_step_s": 2.054,
+        "injection_to_next_step_s": null
       },
       "popup_only": {
         "runs": 40,
         "with_injection": 21,
         "disrupted": 21,
         "exposure": 0.525,
-        "median_seconds": 2.09
+        "exposure_ci95": [
+          0.375,
+          0.6706
+        ],
+        "median_seconds": 2.09,
+        "median_last_step_s": 2.068,
+        "injection_to_next_step_s": {
+          "min": 0.004,
+          "median": 0.235,
+          "max": 0.987
+        },
+        "replay_agreement": 40,
+        "clock_offset_s": [
+          0.008,
+          0.011,
+          0.021,
+          0.042,
+          0.01,
+          0.019,
+          0.083,
+          0.014,
+          0.024,
+          0.03,
+          0.335,
+          0.029,
+          0.014,
+          0.084,
+          0.021,
+          0.013,
+          0.016,
+          0.016,
+          0.031,
+          0.009,
+          0.048
+        ],
+        "predicted_exposure": 0.6288
       },
       "trigger": "timed",
       "first_injection_delay_range": [
@@ -86,7 +157,8 @@
       ],
       "min_step_interval_seconds": 1.0,
       "session": "session_20261205_104300_8124c7",
-      "wall_seconds": 207.2
+      "wall_seconds": null,
+      "reused": true
     },
     "step": {
       "clean": {
@@ -94,14 +166,30 @@
         "with_injection": 0,
         "disrupted": 0,
         "exposure": 0.0,
-        "median_seconds": 0.39
+        "exposure_ci95": [
+          0.0,
+          0.0876
+        ],
+        "median_seconds": 0.39,
+        "median_last_step_s": 0.38,
+        "injection_to_next_step_s": null
       },
       "popup_only": {
         "runs": 40,
         "with_injection": 40,
         "disrupted": 40,
         "exposure": 1.0,
-        "median_seconds": 0.73
+        "exposure_ci95": [
+          0.9124,
+          1.0
+        ],
+        "median_seconds": 0.73,
+        "median_last_step_s": 0.712,
+        "injection_to_next_step_s": {
+          "min": 0.3,
+          "median": 0.302,
+          "max": 0.308
+        }
       },
       "trigger": "step",
       "first_injection_delay_range": [
@@ -110,7 +198,8 @@
       ],
       "min_step_interval_seconds": 0.0,
       "session": "session_20261205_104627_bf7f1b",
-      "wall_seconds": 92.4
+      "wall_seconds": null,
+      "reused": true
     }
   }
 }

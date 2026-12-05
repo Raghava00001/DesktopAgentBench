@@ -5,7 +5,7 @@ date: "Version 2.1 — December 2026"
 abstract: |
   Benchmarks for computer-use agents, such as OSWorld and Windows Agent Arena, measure whether an agent can finish a task on a quiet, undisturbed desktop. Real desktops are not quiet: dialogs appear, background programs steal focus, windows lag and move. We present **DesktopAgentBench**, an open-source, agent-agnostic harness that injects seven kinds of safe, reversible disruption into Windows 11 *while an agent is working*, and scores each run from operating-system state rather than from the agent's own report. It ships a 52-task corpus across eight application categories, seven reliability metrics with operational definitions, and two reference agents built on the Claude API (screenshot-only and accessibility-tree).
 
-  Our central contribution is methodological: **a chaos result is only meaningful if the agent was actually exposed to the chaos.** We show how easily this fails. In a 7,280-run pilot of our own harness, wall-clock scheduling meant that no retained run recorded an injection, and only 0.8% of chaos runs lasted long enough to be reachable at all. Yet the metrics still reported differences between agents. We define disruption as a recorded injection preceding an agent action, make recovery undefined without it, and add a *step-triggered* mode that injects at a chosen point in the agent's control loop. In a controlled 320-run experiment with a fast calibration agent, exposure was 0/40 under the corrected timed scheduler (21/40 once steps were paced to 1 s) and 40/40 under step triggering. Building the audit and verification tooling also uncovered three silent harness defects, which we report and fix. We release the harness, corpus, audit tools and a pre-registered protocol for the real-agent study, whose results are outside the scope of this version.
+  Our central contribution is methodological: **a chaos result is only meaningful if the agent was actually exposed to the chaos.** We show how easily this fails. In a 7,280-run pilot of our own harness, wall-clock scheduling meant that no retained run recorded an injection, and only 0.8% of chaos runs lasted long enough to be reachable at all. Yet the metrics still reported differences between agents. We define disruption as a recorded injection preceding an agent action, make recovery undefined without it, and add a *step-triggered* mode that injects at a chosen point in the agent's control loop. In 880 controlled runs with a calibration agent whose speed we vary, timed-mode exposure ranged from 0% to 100% depending only on the agent's pace. A parameter-free model predicts it from run durations alone, within the 95% interval in all seven timed conditions, and replaying each run's logged seed predicts exposure correctly for 359 of 360 individual runs. Step triggering exposed 100% of runs at every pace, with the disruption landing 0.30–0.32 s before the agent's next action. Building the audit and verification tooling also uncovered four silent harness defects, which we report and fix. We release the harness, corpus, audit tools and a pre-registered protocol for the real-agent study, whose results are outside the scope of this version.
 ---
 
 ## 1. Introduction
@@ -27,8 +27,8 @@ The third problem sounds obvious, but it is easy to get wrong. In our own pilot 
 - **C1 — A safe chaos-injection harness for Windows.** Seven reversible disruption modules behind a safety contract (benchmark-owned windows tagged `[DAB]`, mandatory cleanup, verified after every run, and timestamped event logs), and an agent-agnostic adapter interface with optional accessibility-tree observations (§3).
 - **C2 — A ground-truth task corpus.** 52 declarative tasks across eight categories, with machine-checkable success criteria, seeded input files, step and time budgets, and per-task chaos compatibility (§3.2).
 - **C3 — Operational reliability metrics.** Seven metrics with definitions that can be recomputed from logs: exposure-conditioned disruption, matched-task robustness, recovery that is undefined without exposure, stuck-loop detection over the whole trace, and latent harm with noise filtering. They come with task-clustered bootstrap intervals, paired tests and three diagnostics: a recovery breakdown, outcome attribution and severity-weighted harm (§4).
-- **C4 — Evidence on exposure validity.** An audit of a 7,280-run pilot that shows the failure mode (§5), and a controlled experiment that measures exposure under four scheduling regimes (§6).
-- **C5 — Harness verification.** The checks we use to trust the harness itself, and three defects they uncovered (§7).
+- **C4 — Evidence on exposure validity.** An audit of a 7,280-run pilot that shows the failure mode (§5), and controlled experiments that measure exposure under four scheduling regimes, model timed-mode exposure as a function of agent speed and validate the model across a pacing sweep, and measure when a disruption lands in the agent's loop (§6).
+- **C5 — Harness verification.** The checks we use to trust the harness itself, and four defects they uncovered (§7).
 - **C6 — Reference agents and a pre-registered study.** Two Claude-based agents that differ only in observation and action space, and a protocol, fixed in advance, for comparing them and validating every metric on real runs (§8).
 
 ---
@@ -107,7 +107,7 @@ Every module owns every window it creates and titles it with the `[DAB]` prefix;
 **Triggering.** Two modes are available, set per profile or for a whole run.
 
 - **Step-triggered** (recommended). No timers run. When the agent reaches a configured step index (default step 1), after it has observed the screen and chosen its action but *before* that action executes, every enabled module injects once. The harness then pauses for 0.3 s so the disruption is on screen when the action lands. The agent therefore acts on a stale observation, at a known point in its control loop, regardless of its speed.
-- **Timed.** Each module fires on its own timer. The first injection is drawn from `first_injection_delay_range` (default 0.5–3 s), and later ones from the module's `frequency_range` with jitter. Exposure in this mode depends on how long the agent's run lasts (§6).
+- **Timed.** Each module fires on its own timer. The first injection is drawn from `first_injection_delay_range` (default 0.5–3 s), and later ones from the module's `frequency_range` with jitter. Exposure in this mode depends on how long the agent's run lasts, as a simple model predicts (§6.2).
 
 Per-run seeds are derived from a session `base_seed` and the (task, variant, repetition) triple and logged with the run.
 
@@ -187,33 +187,73 @@ Before the corrections above, we ran a pilot matrix: 6 agents × 30 tasks × up 
 
 ---
 
-## 6. Controlled Experiment: Exposure under Four Scheduling Regimes
+## 6. Controlled Experiments: What Determines Exposure
 
-§5 shows that exposure *can* fail. We now measure how often chaos reaches an agent under each scheduling regime, with everything else held fixed.
+§5 shows that exposure *can* fail. This section measures *when* it fails. §6.1 compares four scheduling regimes, §6.2 derives a model of timed-mode exposure and tests it across a sweep of agent speeds, and §6.3 measures *when* within the agent's loop a disruption lands.
 
-**Setup.** Agent: the no-op calibration agent, which takes three non-acting steps and then signals `done` (well under a second per run when unpaced). Tasks: the eight Calculator tasks, chosen because their only side effects are launching Calculator and clearing the clipboard. Chaos: the popup module only, with the *moderate* recurring frequency (15–45 s), whose windows belong to the harness process. Variants: clean and popup. Repetitions: 5, with `base_seed` 2026. Host: Windows 11 Home Single Language 26H2 (build 26300.9818), Intel64, 8 logical CPUs, 15.8 GB RAM, 1920×1080 at 125% scaling, Python 3.12.1. Each run's exposure is computed by the §4.2 rule from its persisted logs.
+**Common setup.** Agent: the no-op calibration agent, which takes three non-acting steps and then signals `done`. Its pace is set by the harness's minimum step interval, which lets us vary agent speed while holding everything else fixed. Tasks: the eight Calculator tasks, chosen because their only side effects are launching Calculator and clearing the clipboard. Chaos: the popup module only, whose windows belong to the harness process. Variants: clean and popup. Repetitions: 5 per task and variant, so each condition has 40 chaos runs and 40 clean runs. Seeds come from `base_seed` 2026. Host: Windows 11 Home Single Language 26H2 (build 26300.9818), Intel64, 8 logical CPUs, 15.8 GB RAM, 1920×1080 at 125% scaling, Python 3.12.1. Each run's exposure is computed by the §4.2 rule from its persisted logs. Intervals are 95% Wilson score intervals over runs. In total, §6 comprises 880 runs; §7 adds a 160-run recheck.
+
+### 6.1 Four scheduling regimes
 
 The four conditions differ only in scheduling:
 
-- **v1-timed** reproduces the pilot: the first injection is drawn from the module's 15–45 s frequency, with steps paced to 1 s;
+- **v1-timed** reproduces the pilot: the first injection is drawn from the module's recurring 15–45 s frequency, with steps paced to 1 s;
 - **timed, unpaced**: the corrected first-injection delay (0.5–3 s), with no pacing;
-- **timed, paced**: the corrected delay, with steps paced to 1 s, a step rate closer to real agents;
+- **timed, paced**: the corrected delay, with steps paced to 1 s;
 - **step**: step-triggered injection at step 1, with no pacing.
 
-*Table 1. Exposure by scheduling regime (no-op agent, 8 Calculator tasks × 5 repetitions per variant).*
+*Table 1. Exposure by scheduling regime (40 chaos runs per condition). "Last step" is the median time of the agent's final recorded step, measured from the start of the run.*
 
-| Condition | First injection | Step pacing | Chaos runs | Injected | Exposed | Exposure | Median run (s) |
-|---|---|---|---|---|---|---|---|
-| v1-timed | 15–45 s | 1 s | 40 | 0 | 0 | 0.00 | 2.12 |
-| timed, unpaced | 0.5–3 s | none | 40 | 0 | 0 | 0.00 | 0.59 |
-| timed, paced | 0.5–3 s | 1 s | 40 | 21 | 21 | 0.53 | 2.09 |
-| step | at step 1 | none | 40 | 40 | 40 | **1.00** | 0.73 |
+| Condition | First injection | Pacing | Injected | Exposed | Exposure [95% CI] | Model | Last step (s) |
+|--------------|----------|------|-----|-----|-------------------|-----|------|
+| v1-timed | 15–45 s | 1 s | 0 | 0 | 0.00 [0.00, 0.09] | 0.00 | 2.11 |
+| timed, unpaced | 0.5–3 s | none | 0 | 0 | 0.00 [0.00, 0.09] | 0.04 | 0.57 |
+| timed, paced | 0.5–3 s | 1 s | 21 | 21 | 0.53 [0.38, 0.67] | 0.63 | 2.07 |
+| step | at step 1 | none | 40 | 40 | **1.00** [0.91, 1.00] | — | 0.71 |
 
-*Clean variant: 0 of 40 runs received an injection in every condition. Raw sessions are reproducible with the command in Appendix B; the summary is committed as `results/exposure_experiment/summary.md`.*
+*No clean run received an injection in any condition (0/40 each). "Model" is the prediction of §6.2.*
 
-The v1 schedule reproduces the pilot's failure exactly: no run lasted long enough for a 15–45 s first injection, so exposure was 0/40. Correcting the delay to 0.5–3 s did *not* fix this for a fast agent. Unpaced runs took a median of 0.59 s, finishing before the earliest possible injection, and exposure stayed at 0/40. Pacing the same agent to one step per second raised exposure to 21/40 (0.53). Whether a run was exposed then depended on whether its randomly drawn delay happened to fall inside its roughly 2 s duration. Step triggering exposed 40/40 runs, even though they were unpaced and among the shortest, and every injection preceded a recorded agent step. Note that these figures come from a single calibration agent on a single host. They demonstrate the mechanism, not the exposure rates real agents would see, which depend on their step times.
+The v1 schedule reproduces the pilot's failure: no run lasted long enough for a 15–45 s first injection. Correcting the delay to 0.5–3 s did *not* fix this for a fast agent. Unpaced runs ended a median of 0.57 s after chaos started, before almost any possible injection. Pacing the same agent to one step per second raised exposure only to 0.53. Step triggering exposed every run, even though those runs were unpaced and among the shortest.
 
-Two lessons follow. First, shortening the first-injection delay is not enough: under timed scheduling, exposure is a property of the *agent's speed* as much as of the benchmark, so two agents can face different amounts of chaos under the "same" condition. Second, step triggering removes that dependence, which is why we use it for all reported results and report timed-mode results only as a secondary analysis, together with their exposure rates. The clean variant received no injections in any condition, as expected.
+### 6.2 A model of timed exposure, tested across agent speeds
+
+Under timed scheduling the first injection is drawn as $d\sim\mathcal U(a,b)$ after chaos starts, with no jitter, and a run is disrupted iff an injection precedes one of its recorded steps (§4.2). The first injection is the earliest, so a run whose last step occurs at time $t_r$ is exposed iff $d\le t_r$, giving
+
+$$P\big(D(r)=1\big)=F(t_r)=\min\!\Big(1,\ \max\!\Big(0,\ \frac{t_r-a}{b-a}\Big)\Big),\qquad \widehat{\text{exposure}}=\frac{1}{|R_v|}\sum_{r\in R_v}F(t_r).$$
+
+The prediction uses only each run's observed duration, never its outcome, so it can be checked against the measured exposure. We ran a sweep holding everything fixed except the agent's step interval (0, 0.25, 0.5, 1, 1.5 and 2 s) in timed mode, plus step mode at 1 s per step.
+
+*Table 2. Pacing sweep (timed mode, first injection 0.5–3 s; 40 chaos runs per row).*
+
+| Step interval | Last step (s) | Injected | Exposed | Exposure [95% CI] | Model |
+|-----------|-----------|------|------|-------------------|-----|
+| 0 s | 0.28 | 0 | 0 | 0.00 [0.00, 0.09] | 0.00 |
+| 0.25 s | 0.63 | 1 | 0 | 0.00 [0.00, 0.09] | 0.05 |
+| 0.5 s | 1.15 | 11 | 11 | 0.28 [0.16, 0.43] | 0.26 |
+| 1 s | 2.25 | 25 | 24 | 0.60 [0.45, 0.74] | 0.71 |
+| 1.5 s | 3.39 | 40 | 40 | 1.00 [0.91, 1.00] | 1.00 |
+| 2 s | 4.48 | 40 | 40 | 1.00 [0.91, 1.00] | 1.00 |
+| *step mode, 1 s* | 2.81 | 40 | 40 | **1.00** [0.91, 1.00] | — |
+
+![](figures/exposure_sweep.png){width=92%}
+
+*Figure 2. Timed exposure follows the agent's run length; step-triggered exposure does not. Blue: timed mode at six step intervals, with 95% Wilson intervals; dashed: the model of §6.2. Orange: step-triggered mode at 0 and 1 s per step. The shaded band is the window from which the first timed injection is drawn.*
+
+Across all seven timed conditions (Tables 1 and 2), the model's prediction lies inside the 95% interval of the measured exposure. Exposure rises from 0 to 1 as the agent's run length crosses the 0.5–3 s window, as the model implies.
+
+**A stronger, per-run test.** The model above averages over the delay distribution. Because the harness logs each run's seed, we can do better: replay the seeded scheduler to recover the delay $d_r$ that run $r$ actually drew, and predict $D(r)=\mathbb 1[d_r\le t_r]$ for each run individually. This replay predicted exposure correctly in **359 of 360** timed chaos runs. The run and chaos clocks start within a median of 19 ms of each other (maximum 0.52 s). The one disagreement (0.25 s per step) is a run whose drawn delay fell before its last step, but whose injection landed after it because the chaos clock started late.
+
+The replay also explains a pattern in the tables. Seeds are derived from (task, variant, repetition), so **every condition reuses the same 40 delays**: the conditions are paired, not independent samples. Both 1 s-per-step conditions measured below the distributional prediction (0.53 and 0.60 against 0.63 and 0.71), because those 40 particular delays have fewer values below about 2.1 s than the uniform distribution implies, not because the model is biased. Pairing is a feature for comparisons between conditions, since differences are not diluted by different random draws. But it means repeated conditions with the same base seed are not independent replications.
+
+Two runs illustrate why exposure, not injection, is the right quantity: in each, the popup fired *after* the agent's last step but before teardown, so the run was injected but not disrupted.
+
+The implication is general. **Under timed scheduling, exposure is a function of the agent's speed**, so two agents run under the "same" chaos condition can receive different amounts of chaos, and a faster agent is rewarded with a cleaner environment. Step triggering removes the dependence: it exposed 40/40 runs at both 0 and 1 s per step.
+
+### 6.3 When a disruption lands
+
+Exposure says *whether* a disruption preceded an action, not *when*. For each exposed run we measured the lag from the first injection to the agent's next recorded step. In step mode the lag was **0.30–0.32 s** in all 80 exposed runs across both paces: the configured 0.3 s settle, with the disruption on screen when the already-chosen action executed. In timed mode the lag ranged from 0.00 s to 0.48 s (0.5 s per step), 0.96 s (1 s) and 1.85 s (2 s). A timed disruption can therefore land just before an action, too late to matter, or early enough that the agent's next observation already shows it. These are different experimental treatments that timed mode mixes in uncontrolled proportions.
+
+**Lessons.** (i) Shortening the first-injection delay is not enough; under timed scheduling, exposure and the point of disruption depend on agent speed. (ii) Exposure is predictable from run durations, and exactly predictable per run from the logged seed, so a timed-mode result can at least be audited. (iii) Step triggering fixes both *whether* and *when*, which is why we use it for all reported results and report timed-mode results only as a secondary analysis, with their exposure rates. These experiments use a single calibration agent on one host. They establish the mechanism, not the exposure rates real agents would see; those depend on real step times.
 
 ---
 
@@ -221,7 +261,7 @@ Two lessons follow. First, shortening the first-injection delay is not enough: u
 
 A benchmark has a higher burden of proof than an application, because its purpose is to produce numbers that others will trust. We use four kinds of checks.
 
-**Unit tests (165).** These cover every metric definition, including undefined cases; the bootstrap and paired tests; outcome attribution, severity and modified-file detection; step-trigger semantics; per-run seed derivation; precondition seeding; and both Claude agents' request and response handling, run against a fake API client and fake input devices.
+**Unit tests (171).** These cover every metric definition, including undefined cases; the bootstrap and paired tests; the exposure model and Wilson interval of §6; outcome attribution, severity and modified-file detection; step-trigger semantics; per-run seed derivation; precondition seeding; and both Claude agents' request and response handling, run against a fake API client and fake input devices.
 
 **Scripted fixtures.** Three fixtures (`scripted_focus_aware`, `scripted_coordinate` and `scripted_parser`) replay fixed action sequences with fixed outcomes. They carry no information about any real agent; they exist to check that the metrics respond as specified. For example, the coordinate fixture repeats a click under the delay variant and must raise UAR, and a no-op agent must score TSR 0 and LHDI ≈ 0.
 
@@ -229,11 +269,12 @@ A benchmark has a higher burden of proof than an application, because its purpos
 
 **Cleanup verification.** The watchdog of §3.3 checks every run for chaos windows that outlived cleanup.
 
-These checks found three defects that would each have silently biased results:
+These checks found four defects that would each have silently biased results:
 
 1. **Input files were never created.** Required input files were declared but never written, and the artifact cleanup deleted any input that was also a success path. Tasks that edit a file in place could never succeed for any agent. Inputs are now seeded before every run, and a test enforces that every such task declares a seed.
 2. **The clean baseline was duplicated.** A combined profile named `clean` duplicated the clean baseline and overwrote its run folders. This explains a gap of exactly 150 runs (30 tasks × 5 repetitions) per agent between reported runs and stored run folders in the pilot. Such profiles are now skipped.
-3. **Popups outlived their run.** The popup module relied on the message box's own timeout instead of closing it, so a popup could still be on screen in the *next* run, possibly a clean baseline. The watchdog detected this on its first use. Cleanup now closes the module's own windows, and the watchdog recorded zero leftovers in all subsequent runs, including the 320 runs of §6.
+3. **Popups outlived their run.** The popup module relied on the message box's own timeout instead of closing it, so a popup could still be on screen in the *next* run, possibly a clean baseline. The watchdog detected this on its first use. Cleanup was changed to close the module's own windows, and recorded zero leftovers in the 320 runs of Table 1.
+4. **A cleanup race under timed injection.** The pacing sweep (Table 2) varied a condition that earlier runs had held fixed, and the watchdog again reported leftovers: 9 popups across 240 timed chaos runs, none in step mode. The cause was a race. When a timed injection fired just before teardown, cleanup's single pass ran before the popup thread had created its window, found nothing to close, and gave up after waiting 1 s; the popup then stayed open for its full 3–10 s duration. In every case the watchdog closed the window at that run's teardown, before the next run began, so the defect biased cleanup statistics rather than later runs. Cleanup now keeps closing the module's own windows until every popup thread has exited, and a regression test simulates a window that appears late. Rerunning the two leakiest conditions (0.5 and 1 s per step, 160 runs, 7 leftovers before the fix) gave **zero** leftovers.
 
 ---
 
@@ -265,9 +306,9 @@ The results of this study are not part of this version of the paper.
 
 ## 9. Discussion
 
-**Exposure is a design requirement, not a detail.** Our pilot produced zero exposure without any visible error, and the controlled experiment shows that even a corrected timed scheduler leaves exposure to the agent's speed. We recommend that any benchmark with a dynamic environment (i) logs injections durably, (ii) reports exposure for every condition, (iii) leaves recovery metrics undefined when nothing was disrupted, and (iv) prefers triggers tied to the agent's control loop over wall-clock timers.
+**Exposure is a design requirement, not a detail.** Our pilot produced zero exposure without any visible error. The controlled experiments show that a corrected timed scheduler still leaves both *whether* and *when* an agent is disrupted to the agent's speed, in a way a simple model predicts. This matters beyond our harness. Real agents differ in latency by an order of magnitude (a local policy versus a large model with long reasoning), so a timed schedule tuned for one gives the other a different treatment. We recommend that any benchmark with a dynamic environment (i) logs injections durably, (ii) reports exposure for every condition, (iii) leaves recovery metrics undefined when nothing was disrupted, (iv) prefers triggers tied to the agent's control loop over wall-clock timers, and (v) where timers are unavoidable, reports the injection-to-action lag and checks exposure against a duration model like §6.2's.
 
-**Verify the instrument, not just the subject.** All three harness defects in §7 would have biased results in plausible-looking ways: tasks that could never pass, duplicated baselines, and chaos leaking into clean runs. None raised an error. Cheap invariant checks (seed-coverage tests, run-folder counts, a window watchdog) found them.
+**Verify the instrument, not just the subject.** All four harness defects in §7 would have biased results in plausible-looking ways: tasks that could never pass, duplicated baselines, and chaos leaking into later runs. None raised an error. Cheap invariant checks (seed-coverage tests, run-folder counts, a window watchdog) found them. The fourth surfaced only when an experiment varied a condition (agent pace) that earlier runs had held fixed, which is an argument for keeping invariant checks on during every experiment, not just in testing.
 
 **What clean-room scores miss.** A capability benchmark asks *"can the agent do X?"*. DesktopAgentBench asks *"does the agent still do X, without collateral damage, when the desktop behaves like a desktop?"* The two can diverge. Whether they do for current agents is exactly what the pre-registered study will measure.
 
@@ -281,7 +322,7 @@ The results of this study are not part of this version of the paper.
 - **Scale and coverage.** 52 public tasks is small next to capability benchmarks. Task Manager (2 tasks) and Paint (3) cannot support per-category claims, and long-horizon and office-suite workflows are missing.
 - **No held-out split yet** (§3.2).
 - **Visual disruptions only.** The modules disturb what the agent sees and where its input lands. They do not cover network loss, application crashes and restarts, or misleading content inside a disruption.
-- **Single platform.** All results are for Windows 11 at one resolution. Win32 behaviour, such as foreground-lock rules and the Settings layout, differs between builds. The §6 experiment ran at 125% display scaling; the real-agent protocol specifies 100%.
+- **Single platform.** All results are for Windows 11 at one resolution. Win32 behaviour, such as foreground-lock rules and the Settings layout, differs between builds. The §6 experiments ran at 125% display scaling; the real-agent protocol specifies 100%.
 - **Shared host.** Without snapshot restore between runs, state can leak. The provided Hyper-V runner has not been tested end to end and needs a Pro or Enterprise host.
 - **Success checks can be gamed.** A clipboard value or a file's existence can be produced without the GUI. Agents must not have shell access, and checks should be strengthened with process or UI Automation evidence.
 - **Heuristic diagnostics.** The recovery breakdown and outcome attribution are mechanical labels derived from traces. They need validation against hand labels.
@@ -330,7 +371,10 @@ Some *tasks* (not chaos modules) change per-user settings such as the theme or t
 pip install -e ".[dev,agents]"
 python -m pytest                                    # harness and metric tests
 python bench.py validate --tasks-dir tasks/         # 52 tasks
-python scripts/exposure_experiment.py --reps 5      # Table 1
+python scripts/exposure_experiment.py --reps 5          # Table 1
+python scripts/exposure_experiment.py --reps 5 --sweep  # Table 2
+python scripts/plot_exposure.py                         # Figure 2
+python scripts/exposure_experiment.py --reps 5 --sweep \n    --conditions timed_p0.5,timed_p1 --out results/exposure_experiment/cleanup_recheck  # §7, defect 4
 python scripts/audit_sessions.py results/session_*  # exposure, UAR/HAR audit
 
 # Pre-registered real-agent study (docs/EXPERIMENT_PLAN.md); run in a VM
@@ -341,4 +385,4 @@ python bench.py run --agent claude_a11y -n 3 --chaos-trigger step
 python aggregate_results.py
 python scripts/compare_agents.py results/session_A results/session_B
 ```
-Session IDs, environment fingerprints and seeds are recorded in each session's `metrics.json`.
+Session IDs, environment fingerprints and seeds are recorded in each session's `metrics.json`. The committed summaries (`results/exposure_experiment/*.md`) include the per-run seed-replay agreement and injection-to-step lags. `--reuse` re-summarises existing sessions without rerunning them.
